@@ -24,9 +24,9 @@
         { "author": "tim", "body": "Looks legit.", "at": "2026-11-20T11:00:00Z" }
       ],
       "diffHunk": "@@ -40,3 +40,4 @@\n const cards = await listCards(user);\n-const defaultCard = cards[0];\n+const defaultCard = cards.find((card) => card.isDefault);",
-      "said": "The default card can be an archived one.",
       "read": { "assessment": "VALID", "reason": "Archived cards still carry isDefault; tim confirms." },
       "fix": "Skip archived cards when choosing the default.",
+      "details": "### Context\n`listCards` returns archived cards too, and archived cards keep `isDefault` (`src/checkout/savedCards.ts:42`).\n\n### Options\n**Fix.** Skip archived cards when choosing the default. Small, low risk.\n\n**Push back.** Leave it; an archived default only shows until the next refresh.\n\n### Recommendation\nFix: a checkout that charges an archived card is the worse failure.",
       "options": [
         { "id": "fix", "label": "Fix", "hint": "Skip archived cards when choosing the default" },
         { "id": "push-back", "label": "Push back", "hint": "Keep it as is" },
@@ -49,7 +49,6 @@
       "line": 12,
       "author": "sam",
       "messages": [{ "author": "sam", "body": "Why not reuse the old card picker?", "at": "2026-11-20T12:00:00Z" }],
-      "said": "Reuse the old card picker.",
       "read": { "assessment": "CLARIFY", "reason": "The old picker can't show saved cards." },
       "fix": "none",
       "options": [
