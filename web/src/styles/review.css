@@ -609,3 +609,83 @@
   border-radius: 6px;
   cursor: pointer;
 }
+
+.comment-body {
+  overflow-wrap: break-word;
+}
+
+.comment-body > * {
+  margin: 0 0 8px;
+}
+
+.comment-body > :last-child {
+  margin-bottom: 0;
+}
+
+.comment-body ul,
+.comment-body ol {
+  padding-left: 20px;
+}
+
+.comment-body code {
+  font-family: var(--font-mono-stack);
+  font-size: 0.86em;
+  background: var(--bg-sunken);
+  border-radius: 5px;
+  padding: 0.12em 0.36em;
+  font-variant-ligatures: none;
+}
+
+.comment-body pre {
+  overflow-x: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+}
+
+.comment-body pre code {
+  padding: 0;
+  background: none;
+}
+
+.comment-suggestion {
+  margin: 0 0 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.comment-suggestion figcaption {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-32);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.comment-suggestion .suggestion-diff,
+.comment-suggestion pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 0;
+  white-space: pre-wrap;
+}
+
+.question-details .comment-body {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.question-details .comment-body :is(h1, h2, h3, h4) {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-64);
+}
+
+.question-details .comment-body :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 14px;
+}

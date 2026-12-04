@@ -1,8 +1,11 @@
 import type { PrCommentItem, RoundOption, RoundOutcome } from "@timthink/server";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRoundFile } from "../api/queries";
 import { Button } from "../components/Button";
+import { CommentMarkdown } from "../markdown/CommentMarkdown";
+import { QuestionContext } from "../markdown/QuestionContext";
+import { commentedLinesText, type HunkLine, parseDiffHunk } from "./diffHunk";
 import { type ItemDraft, withOption, withOther } from "./itemDraft";
 
 export interface DraftChange {
@@ -83,51 +86,101 @@ function authorLine(item: PrCommentItem) {
 }
 
 function ThreadContext({ roundId, item }: { roundId: string; item: PrCommentItem }) {
+  const hunkLines = useMemo(
+    () => (item.diffHunk ? parseDiffHunk({ hunk: item.diffHunk, commentedLineCount: commentedLineCount(item) }) : null),
+    [item],
+  );
+  const suggestionBefore = hunkLines ? commentedLinesText(hunkLines) : null;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
         {item.messages.map((message) => (
           <li key={`${message.author}:${message.at}:${message.body}`} className="text-ui">
             <span className="font-semibold text-ink">{message.author}</span>
-            <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-ink-64">{message.body}</p>
+            <CommentMarkdown
+              markdown={message.body}
+              suggestionBefore={suggestionBefore}
+              className="mt-0.5 text-ink-64"
+            />
           </li>
         ))}
       </ol>
-      {item.diffHunk ? <DiffHunk hunk={item.diffHunk} /> : null}
+      {hunkLines ? <DiffHunk lines={hunkLines} /> : null}
       {item.path && item.line ? <CodeAtHead roundId={roundId} itemId={item.id} /> : null}
     </div>
   );
 }
 
-function DiffHunk({ hunk }: { hunk: string }) {
+const LINES_ABOVE_COMMENT = 4;
+
+function commentedLineCount({ startLine, line }: PrCommentItem) {
+  return startLine !== null && line !== null && line >= startLine ? line - startLine + 1 : 1;
+}
+
+function DiffHunk({ lines }: { lines: HunkLine[] }) {
+  const [isWhole, setIsWhole] = useState(false);
+  const firstCommented = lines.findIndex((line) => line.isCommented);
+  const tailStart = Math.max(0, firstCommented - LINES_ABOVE_COMMENT);
+  const shownLines = isWhole ? lines : lines.slice(tailStart);
+  const hiddenLineCount = lines.length - shownLines.length;
   return (
-    <pre className="m-0 overflow-x-auto rounded-[6px] border border-line-soft bg-bg-sunken/60 px-3 py-2 font-mono text-[12px] leading-[1.5]">
-      {linesWithOffsets(hunk).map(({ line, offset }) => (
-        <span key={offset} className={`block ${diffLineClass(line)}`}>
-          {line || " "}
-        </span>
-      ))}
-    </pre>
+    <div className="flex flex-col gap-1.5">
+      <pre className="m-0 overflow-x-auto rounded-[6px] border border-line-soft bg-bg-sunken/60 py-2 font-mono text-[12px] leading-[1.5]">
+        {shownLines.map((line) => (
+          <span
+            key={line.position}
+            className={`flex gap-3 px-3 ${line.isCommented ? "bg-accent-soft" : ""} ${hunkLineClass(line)}`}
+          >
+            <span className="w-8 flex-none select-none text-right text-ink-32 tabular-nums">{line.newLine ?? ""}</span>
+            <span className="whitespace-pre">
+              {hunkLinePrefix(line)}
+              {line.text || " "}
+            </span>
+          </span>
+        ))}
+      </pre>
+      {hiddenLineCount > 0 || isWhole ? (
+        <button
+          type="button"
+          onClick={() => setIsWhole((current) => !current)}
+          className="flex items-center gap-1 self-start text-meta font-medium text-ink-64 hover:text-ink"
+        >
+          <ChevronRight
+            className={`size-3.5 transition-transform duration-150 ${isWhole ? "rotate-90" : ""}`}
+            strokeWidth={1.75}
+            aria-hidden
+          />
+          {isWhole ? "Show only the commented lines" : `Show the whole hunk (${lines.length} lines)`}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
-function linesWithOffsets(text: string) {
-  let offset = 0;
-  return text.split("\n").map((line) => {
-    const entry = { line, offset };
-    offset += line.length + 1;
-    return entry;
-  });
+function hunkLinePrefix({ kind }: HunkLine) {
+  switch (kind) {
+    case "added":
+      return "+";
+    case "removed":
+      return "-";
+    case "context":
+      return " ";
+    case "header":
+      return "";
+  }
 }
 
-function diffLineClass(line: string) {
-  if (line.startsWith("+")) {
-    return "text-ok-ink";
+function hunkLineClass({ kind, isCommented }: HunkLine) {
+  switch (kind) {
+    case "added":
+      return "text-ok-ink";
+    case "removed":
+      return "text-bad-ink";
+    case "header":
+      return "text-ink-32";
+    case "context":
+      return isCommented ? "text-ink" : "text-ink-64";
   }
-  if (line.startsWith("-")) {
-    return "text-bad-ink";
-  }
-  return line.startsWith("@@") ? "text-ink-32" : "text-ink-64";
 }
 
 function CodeAtHead({ roundId, itemId }: { roundId: string; itemId: string }) {
@@ -171,6 +224,48 @@ function CodeAtHead({ roundId, itemId }: { roundId: string; itemId: string }) {
   );
 }
 
+const ASSESSMENT_VERDICTS: Record<string, { label: string; chipClass: string }> = {
+  VALID: { label: "Real issue", chipClass: "chip-bad" },
+  PARTIAL: { label: "Partly right", chipClass: "chip-accent" },
+  "FALSE+": { label: "Bot misread", chipClass: "chip-ok-soft" },
+  CLARIFY: { label: "Needs an answer", chipClass: "chip-info" },
+  SUPERSEDED: { label: "Fixed elsewhere in the stack", chipClass: "chip-muted" },
+};
+
+const UNSURE_MARKER = /^\s*⚠️\s*/u;
+
+function ReadVerdict({ assessment, reason }: PrCommentItem["read"]) {
+  const verdict = ASSESSMENT_VERDICTS[assessment.trim().toUpperCase()] ?? {
+    label: assessment,
+    chipClass: "chip-neutral",
+  };
+  const isUnsure = UNSURE_MARKER.test(reason);
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className={`chip ${verdict.chipClass}`} title={assessment}>
+          {verdict.label}
+        </span>
+        {isUnsure ? (
+          <span className="chip chip-accent" title="Claude isn't sure about this call">
+            Unsure
+          </span>
+        ) : null}
+      </span>
+      <span>{reason.replace(UNSURE_MARKER, "")}</span>
+    </span>
+  );
+}
+
+function ItemContext({ details }: { details: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <QuestionContext open={isOpen} onToggle={() => setIsOpen((current) => !current)}>
+      <CommentMarkdown markdown={details} />
+    </QuestionContext>
+  );
+}
+
 interface DecisionPanelProps {
   item: PrCommentItem;
   draft: ItemDraft;
@@ -183,16 +278,14 @@ function DecisionPanel({ item, draft, editable, onChange }: DecisionPanelProps) 
   return (
     <div className="flex min-w-0 flex-col gap-3 text-ui">
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-        <dt className="text-meta font-medium text-ink-32">Said</dt>
-        <dd className="m-0 text-ink">{item.said}</dd>
         <dt className="text-meta font-medium text-ink-32">My read</dt>
         <dd className="m-0 text-ink">
-          <span className="chip chip-neutral mr-1.5">{item.read.assessment}</span>
-          {item.read.reason}
+          <ReadVerdict assessment={item.read.assessment} reason={item.read.reason} />
         </dd>
         <dt className="text-meta font-medium text-ink-32">Fix</dt>
         <dd className="m-0 text-ink">{item.fix}</dd>
       </dl>
+      {item.details ? <ItemContext details={item.details} /> : null}
       <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" disabled={!editable}>
         <legend className="sr-only">Decision</legend>
         {item.options.map((option, position) => (
@@ -220,14 +313,16 @@ function DecisionPanel({ item, draft, editable, onChange }: DecisionPanelProps) 
           </span>
         </label>
         {selection?.kind === "other" ? (
-          <textarea
-            id={roundOtherElementId(item.id)}
-            rows={2}
-            value={draft.otherText}
-            onChange={(event) => onChange({ draft: { ...draft, otherText: event.target.value }, typing: true })}
-            placeholder="What should Claude do instead?"
-            className="field ml-7 text-[13.5px]"
-          />
+          <div className="pl-7">
+            <textarea
+              id={roundOtherElementId(item.id)}
+              rows={2}
+              value={draft.otherText}
+              onChange={(event) => onChange({ draft: { ...draft, otherText: event.target.value }, typing: true })}
+              placeholder="What should Claude do instead?"
+              className="field text-[13.5px]"
+            />
+          </div>
         ) : null}
       </fieldset>
       <ReplyEditor item={item} draft={draft} editable={editable} onChange={onChange} />
@@ -271,7 +366,7 @@ function ReplyEditor({ item, draft, editable, onChange }: DecisionPanelProps) {
     return draft.reply ? (
       <div>
         <p className="m-0 text-meta font-medium text-ink-32">{reply.kind === "yours" ? "Your reply" : "Reply"}</p>
-        <p className="m-0 mt-0.5 whitespace-pre-wrap text-ink">{draft.reply}</p>
+        <CommentMarkdown markdown={draft.reply} className="mt-0.5 text-ink" />
       </div>
     ) : null;
   }
