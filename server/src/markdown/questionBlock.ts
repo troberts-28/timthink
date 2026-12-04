@@ -1,3 +1,5 @@
+import { parseInfoString, scanFences } from "./fences.js";
+
 export interface QuestionOption {
   label: string;
   summary: string | null;
@@ -15,6 +17,10 @@ export interface QuestionBlock {
   prompt: string;
   options: QuestionOption[];
   details: QuestionDetails | null;
+}
+
+export interface DocQuestion extends QuestionBlock {
+  line: number;
 }
 
 export type DetailsSectionKind = "context" | "options" | "recommendation";
@@ -70,6 +76,12 @@ export function parseQuestionBlock(code: string, attributes: Record<string, stri
     else if (line.trim() && options.length === 0) promptLines.push(line.trim());
   }
   return { id: attributes.id ?? null, prompt: promptLines.join(" "), options, details };
+}
+
+export function questionsIn(raw: string): DocQuestion[] {
+  return scanFences(raw)
+    .filter((fence) => fence.lang === "question")
+    .map((fence) => ({ ...parseQuestionBlock(fence.content, parseInfoString(fence.meta)), line: fence.line }));
 }
 
 export function detailsSectionKind(heading: string): DetailsSectionKind | null {

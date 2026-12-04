@@ -25,6 +25,7 @@ import { ContentsMenu } from "../plan/ContentsMenu";
 import { ArchiveButton, PlanFileActions } from "../plan/PlanFileActions";
 import { PlanMeta } from "../plan/PlanMeta";
 import { PlanShortcuts } from "../plan/PlanShortcuts";
+import { QuestionNav } from "../plan/QuestionNav";
 import { SessionsPanel } from "../plan/SessionsPanel";
 import { useActiveHeading } from "../plan/useActiveHeading";
 import { useArchiveShortcut } from "../plan/useArchiveShortcut";
@@ -160,6 +161,7 @@ function PlanPaper({ doc, index }: { doc: DocDetail; index: DocsIndex | undefine
           <PlanShortcuts docPath={doc.summary.path} raw={doc.raw} onBuild={openBuild} />
           <BuildDialog doc={doc} open={buildOpen} onClose={closeBuild} />
           <TopBarSlot>
+            <QuestionNav raw={doc.raw} scrollContainerId={SCROLL_CONTAINER_ID} />
             <ContentsMenu toc={toc} activeId={activeId} />
           </TopBarSlot>
           <PrStatusProvider hast={rendered?.hast ?? null}>

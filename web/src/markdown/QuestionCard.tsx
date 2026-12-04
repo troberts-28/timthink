@@ -208,6 +208,10 @@ function useContextOpen(review: ReviewContextValue | null, range: SourceRange | 
   return [open, setOpen] as const;
 }
 
+export function questionAnchorId(questionId: string): string {
+  return `question-${questionId}`;
+}
+
 export function QuestionCard({ code, attributes, sourceProps, details, detailsRange }: QuestionCardProps) {
   const question = parseQuestionBlock(code, attributes);
   const review = useReviewContext();
@@ -220,7 +224,7 @@ export function QuestionCard({ code, attributes, sourceProps, details, detailsRa
   ) : null;
   return (
     <section
-      id={question.id ? `question-${question.id}` : undefined}
+      id={question.id ? questionAnchorId(question.id) : undefined}
       className={`fence not-prose question-card scroll-mt-24 overflow-hidden rounded-card border bg-surface ${answered ? "border-ok/50" : "border-line"}`}
       aria-label="Open question"
       {...sourceProps}

@@ -1,5 +1,5 @@
-import type { DocQuestion } from "../docs/content.js";
 import type { DocSummary } from "../docs/types.js";
+import type { DocQuestion } from "../markdown/questionBlock.js";
 import type { ReviewFile } from "../reviews/schema.js";
 import type { RoundSummary } from "../rounds/roundView.js";
 import type { InboxAttention, InboxItem, InboxResponse } from "./types.js";

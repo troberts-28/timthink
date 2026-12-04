@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { StatusDot } from "../components/StatusChip";
 import { relativeTime } from "../lib/format";
 import { docHref, roundHref } from "../lib/routes";
+import { questionAnchorId } from "../markdown/QuestionCard";
 import { InboxQuestion } from "./InboxQuestion";
 
 export function InboxQuestionRow({ item, showRepo }: { item: InboxQuestionItem; showRepo: boolean }) {
@@ -15,7 +16,7 @@ export function InboxQuestionRow({ item, showRepo }: { item: InboxQuestionItem; 
     <InboxRowFrame
       at={item.at}
       marker={<StatusDot status={item.doc.status} className="mt-1.5" />}
-      href={`${docHref(item.doc.path)}#question-${encodeURIComponent(item.questionId)}`}
+      href={`${docHref(item.doc.path)}#${encodeURIComponent(questionAnchorId(item.questionId))}`}
       title={item.doc.title}
       chip={<span className="chip chip-accent">Unanswered</span>}
       place={place}
