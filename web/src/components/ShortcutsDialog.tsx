@@ -31,6 +31,8 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: ["s"], action: "Suggest an edit to the selected text" },
       { keys: ["n"], action: "Next open thread" },
       { keys: ["p"], action: "Previous open thread" },
+      { keys: ["⇧", "N"], action: "Next unanswered question" },
+      { keys: ["⇧", "P"], action: "Previous unanswered question" },
       { keys: ["r"], action: "Submit review" },
     ],
   },
