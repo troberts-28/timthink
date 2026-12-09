@@ -14,6 +14,7 @@ import {
   loadConfig,
   type ProjectDetail,
   ProjectRegistry,
+  readVercelToken,
   type TimthinkConfig,
   toExportDoc,
 } from "@timthink/server";
@@ -59,7 +60,7 @@ Commands:
   session label "<text>"
                         Name the Claude session this runs in, on its project's page
   publish <project | doc.md> [--ttl 7d]
-                        Publish a project or one doc to an unlisted Vercel URL that expires (needs VERCEL_TOKEN)
+                        Publish a project or one doc to an unlisted Vercel URL that expires (needs a Vercel token)
   unpublish <url>       Take a published project or doc down again
   archive <doc>         Archive a plan; also --list (see \`timthink archive --help\`)
   unarchive <doc>       Keep a plan active, even when its project is shipped or dropped
@@ -268,7 +269,7 @@ async function main(argv: string[]): Promise<number> {
         target: rest[0],
         ttl: values.ttl,
         io: { out: (text) => console.log(text), err: (text) => console.error(text) },
-        vercelToken: process.env.VERCEL_TOKEN,
+        vercelToken: await readVercelToken(),
         fetchDetail: (projectId) => fetchHubProject(config, projectId),
         fetchDoc: (docPath) => fetchHubDoc(config, docPath),
       });
@@ -277,7 +278,7 @@ async function main(argv: string[]): Promise<number> {
         config,
         target: rest[0],
         io: { out: (text) => console.log(text), err: (text) => console.error(text) },
-        vercelToken: process.env.VERCEL_TOKEN,
+        vercelToken: await readVercelToken(),
       });
     case "round":
       return runRound({ config, args: rest, io: consoleIo, cwd: values.cwd ?? process.cwd() });

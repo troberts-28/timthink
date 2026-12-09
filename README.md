@@ -125,7 +125,7 @@ The hooks append one JSON line per event and print nothing:
 
 `timthink session label` and `timthink project use` append `Label` and `Bind` lines to `sessions.jsonl` for the session they run in, found through their parent processes.
 
-Nothing leaves your machine, except what you publish: `timthink publish` and the **Publish** button upload the project's page, PR titles and states, and every doc in the project (or, for a single doc, that doc and the files it links to) to the `timthink-pages` project in the Vercel account behind `VERCEL_TOKEN`, and record each publish in `publishes.json` in the state dir. The hub reads the token from its own environment; under launchd, run `launchctl setenv VERCEL_TOKEN <token>` and restart the hub, or publish from a terminal with the CLI. The first publish turns off Vercel Authentication on that project so the links open without a login.
+Nothing leaves your machine, except what you publish: `timthink publish` and the **Publish** button upload the project's page, PR titles and states, and every doc in the project (or, for a single doc, that doc and the files it links to) to the `timthink-pages` project in the Vercel account behind your Vercel token, and record each publish in `publishes.json` in the state dir. The hub and CLI read the token from `VERCEL_TOKEN`, or else from a `timthink-vercel` item in your macOS Keychain. Save it there once with `security add-generic-password -U -a "$USER" -s timthink-vercel -w`, which prompts for the token without echoing it, then restart the hub; it survives reboots and `timthink install`. The first publish turns off Vercel Authentication on that project so the links open without a login.
 
 ## Security
 
@@ -188,7 +188,7 @@ A plan is archived when you archive it, or when its project is `shipped` or `dro
 | `timthink status <doc> [status]`                | Print or set a plan's status; synonyms map to the six statuses, `approved` is refused |
 | `timthink review list \| show \| comment \| reply \| resolve \| answer-ack \| addressed` | Read and answer submitted reviews, or comment on a passage in your draft review (`timthink review --help`) |
 | `timthink round create \| wait \| show \| report \| abandon \| list` | Create a decision round, wait in the background until you submit it (exit 3 if abandoned), and record outcomes (`timthink round --help`) |
-| `timthink publish <project \| doc.md> [--ttl 7d]` / `unpublish <url>` | Publish a project or one doc to an unlisted Vercel URL that expires (1h to 90d), or take it down; needs `VERCEL_TOKEN` and the hub running |
+| `timthink publish <project \| doc.md> [--ttl 7d]` / `unpublish <url>` | Publish a project or one doc to an unlisted Vercel URL that expires (1h to 90d), or take it down; needs a Vercel token (Keychain or `VERCEL_TOKEN`) and the hub running |
 | `timthink archive <doc>` / `unarchive <doc>`    | Archive a plan, or keep it active even in a shipped project (`--clear` forgets either) |
 | `timthink archive --list [--repo name]`         | List archived plans and why                                                       |
 | `timthink doctor`                               | Check every installed component                                                   |

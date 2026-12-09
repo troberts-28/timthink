@@ -10,6 +10,7 @@ import {
   Publisher,
   projectChecklistOwner,
   type TimthinkConfig,
+  VERCEL_TOKEN_SETUP_COMMAND,
   VercelClient,
   VercelError,
 } from "@timthink/server";
@@ -21,7 +22,9 @@ export const PUBLISH_USAGE = `Usage: timthink publish <project | doc.md> [--ttl 
 
 Publishes a project's page, PRs and docs, or a single doc, to an unlisted Vercel URL that stops
 working after --ttl (1h to 90d; default 7d). Anyone with the link can read what you published until
-then. Needs VERCEL_TOKEN in the environment and the hub running.`;
+then. Needs the hub running and a Vercel token, saved once to your Keychain with
+  ${VERCEL_TOKEN_SETUP_COMMAND}
+or set in VERCEL_TOKEN.`;
 
 const DEFAULT_TTL = "7d";
 const TTL_PATTERN = /^(\d+)([hd])$/;
@@ -38,7 +41,7 @@ export interface PublishCommand {
   target: string | undefined;
   ttl: string | undefined;
   io: PublishIo;
-  vercelToken: string | undefined;
+  vercelToken: string | null;
   fetchDetail: (projectId: string) => Promise<ProjectDetail | null>;
   fetchDoc: (docPath: string) => Promise<{ doc: ExportDoc; repoLink: CodeRepoInfo | null } | null>;
 }
@@ -131,7 +134,7 @@ function ttlToMs(ttl: string) {
   return match && (unit === "h" || unit === "d") ? Number(match[1]) * UNIT_MS[unit] : null;
 }
 
-function publisherFor(config: TimthinkConfig, vercelToken: string | undefined) {
+function publisherFor(config: TimthinkConfig, vercelToken: string | null) {
   return new Publisher({
     docsRoot: config.docsRoot,
     stateDir: config.stateDir,

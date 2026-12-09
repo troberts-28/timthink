@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { PublishRecord, PublishSubject } from "@timthink/server";
+import { VERCEL_TOKEN_SETUP_COMMAND } from "@timthink/server/shared";
 import { Copy, Globe, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { publish, unpublish } from "../api/projects";
 import { queryKeys, usePublishes } from "../api/queries";
 import { Button } from "../components/Button";
+import { CopyCommandButton } from "../components/CopyCommandButton";
 import { Dialog } from "../components/Dialog";
 import { SectionHeading } from "../components/PageHeader";
 import { useToast } from "../lib/toast";
@@ -15,7 +17,6 @@ const TTL_CHOICES = [
   { hours: 30 * 24, label: "30 days" },
 ] as const;
 const DEFAULT_TTL_HOURS = 7 * 24;
-const NO_TOKEN_COMMAND = "launchctl setenv VERCEL_TOKEN <token>";
 
 const SUBJECT_COPY: Record<PublishSubject["kind"], { heading: string; warning: string }> = {
   project: {
@@ -103,12 +104,18 @@ export function PublishDialog({ subject, onClose }: { subject: PublishSubject; o
           ) : null}
           <p className="m-0 rounded-button border border-line bg-bad-soft px-3 py-2 text-ui text-ink">{copy.warning}</p>
           {data && !data.canPublish ? (
-            <p className="m-0 text-ui text-ink-64">
-              The hub has no Vercel token. Run <code className="font-mono text-meta">{NO_TOKEN_COMMAND}</code> and
-              restart the hub, or run{" "}
-              <code className="font-mono text-meta">timthink publish {publishTarget(subject)}</code> in a terminal with{" "}
-              <code className="font-mono text-meta">VERCEL_TOKEN</code> set.
-            </p>
+            <div className="flex flex-col gap-2 text-ui text-ink-64">
+              <p className="m-0">
+                The hub has no Vercel token. Save yours to the Keychain once with this command, which asks for it
+                without showing it, then restart the hub:
+              </p>
+              <div className="flex items-center gap-2 rounded-button border border-line bg-surface py-1 pr-1 pl-3">
+                <code className="min-w-0 flex-1 truncate font-mono text-meta text-ink">
+                  {VERCEL_TOKEN_SETUP_COMMAND}
+                </code>
+                <CopyCommandButton command={VERCEL_TOKEN_SETUP_COMMAND} label="Copy the Keychain command" />
+              </div>
+            </div>
           ) : null}
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
             <legend className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-32">
@@ -215,10 +222,6 @@ function CopyLinkButton({ url }: { url: string }) {
       Copy link
     </Button>
   );
-}
-
-function publishTarget(subject: PublishSubject) {
-  return subject.kind === "project" ? subject.projectId : subject.docPath;
 }
 
 function formatExpiry(expiresAt: string) {

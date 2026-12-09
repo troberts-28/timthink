@@ -9,6 +9,7 @@ import { withFileLock } from "../reviews/fileLock.js";
 import type { ExportDoc } from "./exportData.js";
 import { buildDocExport, buildProjectExport, type ExportFile, type PublishWindow } from "./siteExport.js";
 import type { VercelClient } from "./vercel.js";
+import { VERCEL_TOKEN_SETUP_COMMAND } from "./vercelToken.js";
 
 export const PUBLISHES_FILE = "publishes.json";
 export const MIN_PUBLISH_TTL_MS = 60 * 60 * 1000;
@@ -159,7 +160,10 @@ export class Publisher {
 
   private requireVercel() {
     if (!this.options.vercel) {
-      throw new PublishError("no-token", "Publishing needs a Vercel token in VERCEL_TOKEN");
+      throw new PublishError(
+        "no-token",
+        `Publishing needs a Vercel token. Save it to your Keychain with \`${VERCEL_TOKEN_SETUP_COMMAND}\` and restart the hub, or set VERCEL_TOKEN.`,
+      );
     }
     return this.options.vercel;
   }

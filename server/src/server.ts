@@ -28,7 +28,7 @@ import { type CompletionDeps, completePlansWithMergedPrs, markPlanDone } from ".
 import { createGhRunner, findGh, type GraphqlRunner } from "./prs/ghClient.js";
 import { PrService } from "./prs/prService.js";
 import { Publisher } from "./publish/publisher.js";
-import { VercelClient } from "./publish/vercel.js";
+import { readVercelToken, VercelClient } from "./publish/vercel.js";
 import { ReadOnlyError } from "./readOnly.js";
 import { createFinderRevealer, type RevealInFinder } from "./reveal.js";
 import { docHash, docPathForReviewFile } from "./reviews/paths.js";
@@ -364,7 +364,7 @@ export async function createRuntime(options: StartOptions): Promise<Runtime> {
     },
   });
 
-  const vercelToken = process.env.VERCEL_TOKEN;
+  const vercelToken = await readVercelToken();
   const publisher = new Publisher({
     docsRoot: config.docsRoot,
     stateDir: config.stateDir,
