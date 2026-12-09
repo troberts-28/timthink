@@ -28,9 +28,9 @@ import { areaHref, docHref, roundHref } from "../lib/routes";
 import { useToast } from "../lib/toast";
 import { ProjectAuthoredPage } from "../page/AuthoredPage";
 import { SessionRow } from "../plan/SessionsPanel";
+import { PublishedPages } from "../publish/Publishing";
 import { ProjectActions } from "./ProjectActions";
 import { ProjectPrs } from "./ProjectPrs";
-import { PublishedPages } from "./ProjectPublishing";
 import { ProjectStatusPicker } from "./ProjectStatus";
 
 export function ProjectPage() {
@@ -119,7 +119,7 @@ function ProjectOverview({ detail }: { detail: ProjectDetail }) {
           showRepo={project.repos.length > 1}
         />
       </section>
-      <PublishedPages projectId={project.id} />
+      <PublishedPages subject={{ kind: "project", projectId: project.id }} />
       {detail.rounds.length > 0 ? (
         <section className="mb-10">
           <SectionHeading aside={pluralise(detail.rounds.length, "round")}>Rounds</SectionHeading>

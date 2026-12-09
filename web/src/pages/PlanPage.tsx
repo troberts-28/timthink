@@ -22,7 +22,7 @@ import { MarkdownBody } from "../markdown/Markdown";
 import { PlanContext } from "../markdown/PlanContext";
 import { ArchiveBanner } from "../plan/ArchiveBanner";
 import { ContentsMenu } from "../plan/ContentsMenu";
-import { ArchiveButton, PlanFileActions } from "../plan/PlanFileActions";
+import { ArchiveButton, PlanFileActions, PublishPlanButton } from "../plan/PlanFileActions";
 import { PlanMeta } from "../plan/PlanMeta";
 import { PlanShortcuts } from "../plan/PlanShortcuts";
 import { QuestionNav } from "../plan/QuestionNav";
@@ -172,6 +172,7 @@ function PlanPaper({ doc, index }: { doc: DocDetail; index: DocsIndex | undefine
                   <ReviewButton />
                   <BuildButton status={doc.summary.status} onClick={openBuild} />
                   <PlanFileActions docPath={doc.summary.path} raw={doc.raw} />
+                  <PublishPlanButton docPath={doc.summary.path} />
                   <ArchiveButton plan={archive} />
                 </>
               }

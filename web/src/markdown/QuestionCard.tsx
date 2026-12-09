@@ -71,7 +71,6 @@ export function StaticOptions({ options }: { options: readonly QuestionOption[] 
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {options.map((option) => (
         <li key={option.label} className="question-option m-0">
-          <OptionMarker selected={false} />
           <OptionText option={option} />
         </li>
       ))}

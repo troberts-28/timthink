@@ -1,11 +1,21 @@
-import { access, readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
+import type { CodeRepoInfo } from "../docs/types.js";
+import { scanFences } from "../markdown/fences.js";
+import { demoSources, linkTargets, relativeTarget } from "../markdown/relativeLinks.js";
 import type { ChecklistResults } from "../pages/checklistStore.js";
 import { PROJECT_PAGE_FILE } from "../pages/pageFile.js";
 import type { ProjectDetail } from "../projects/projectView.js";
-import { EXPORT_DATA_ELEMENT_ID, type ProjectExport } from "./exportData.js";
+import { resolveInsideRoot } from "../safePath.js";
+import {
+  type DocExport,
+  EXPORT_DATA_ELEMENT_ID,
+  type ExportDoc,
+  type ProjectExport,
+  toExportDoc,
+} from "./exportData.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WEB_SRC = path.join(REPO_ROOT, "web", "src");
@@ -19,13 +29,24 @@ export interface ExportFile {
   data: Buffer;
 }
 
-export interface ProjectExportInput {
-  docsRoot: string;
-  webDist: string;
-  detail: ProjectDetail;
-  checklists: Record<string, ChecklistResults>;
+export interface PublishWindow {
   publishedAt: Date;
   expiresAt: Date;
+}
+
+interface SiteInput extends PublishWindow {
+  docsRoot: string;
+  webDist: string;
+}
+
+export interface ProjectExportInput extends SiteInput {
+  detail: ProjectDetail;
+  checklists: Record<string, ChecklistResults>;
+}
+
+export interface DocExportInput extends SiteInput {
+  doc: ExportDoc;
+  repoLink: CodeRepoInfo | null;
 }
 
 export class ExportError extends Error {}
@@ -35,38 +56,82 @@ export async function buildProjectExport(input: ProjectExportInput): Promise<Exp
   const pagePath = `${detail.project.id}/${PROJECT_PAGE_FILE}`;
   const pageFile = path.join(docsRoot, pagePath);
   const data: ProjectExport = {
+    kind: "project",
     detail: { ...detail, questions: [], threads: [], rounds: [], looksFinished: [], sessions: [] },
     pagePath,
     docs: await Promise.all(
-      detail.project.docs.map(async (doc) => ({
-        path: doc.path,
-        title: doc.title,
-        kind: doc.kind,
-        codeRepo: doc.codeRepo,
-        status: doc.status,
-        date: doc.date,
-        raw: await readFile(path.join(docsRoot, doc.path), "utf8"),
-      })),
+      detail.project.docs.map(async (doc) => toExportDoc(doc, await readFile(path.join(docsRoot, doc.path), "utf8"))),
     ),
     checklists: input.checklists,
     publishedAt: input.publishedAt.toISOString(),
     expiresAt: input.expiresAt.toISOString(),
   };
-  const scripts = await bundleExport(docsRoot, (await fileExists(pageFile)) ? pageFile : null);
+  const attachmentPaths = detail.attachments
+    .filter((attachment) => attachment.size <= MAX_EXPORTED_FILE_BYTES)
+    .map((attachment) => attachment.path);
+  return siteFiles({
+    ...input,
+    data,
+    title: detail.project.title,
+    pageFile: (await fileExists(pageFile)) ? pageFile : null,
+    files: await exportedFiles(docsRoot, attachmentPaths),
+  });
+}
+
+export async function buildDocExport(input: DocExportInput): Promise<ExportFile[]> {
+  const { docsRoot, doc } = input;
+  const data: DocExport = {
+    kind: "doc",
+    doc,
+    repoLink: input.repoLink,
+    publishedAt: input.publishedAt.toISOString(),
+    expiresAt: input.expiresAt.toISOString(),
+  };
+  const linked = await linkedFilePaths(docsRoot, doc);
+  return siteFiles({ ...input, data, title: doc.title, pageFile: null, files: await exportedFiles(docsRoot, linked) });
+}
+
+async function siteFiles(
+  input: SiteInput & { data: ProjectExport | DocExport; title: string; pageFile: string | null; files: ExportFile[] },
+): Promise<ExportFile[]> {
+  const scripts = await bundleExport(input.docsRoot, input.pageFile);
   const css = await hubStylesheet(input.webDist);
-  const attachments = detail.attachments.filter((attachment) => attachment.size <= MAX_EXPORTED_FILE_BYTES);
   return [
-    { path: "index.html", data: Buffer.from(indexHtml(data, css.name)) },
+    { path: "index.html", data: Buffer.from(indexHtml({ data: input.data, title: input.title, cssName: css.name })) },
     ...scripts,
     { path: "middleware.js", data: Buffer.from(expiryMiddleware(input.expiresAt)) },
     ...css.files,
-    ...(await Promise.all(
-      attachments.map(async (attachment) => ({
-        path: `files/${attachment.path}`,
-        data: await readFile(path.join(docsRoot, attachment.path)),
-      })),
-    )),
+    ...input.files,
   ];
+}
+
+async function linkedFilePaths(docsRoot: string, doc: ExportDoc) {
+  const docDir = path.posix.dirname(doc.path);
+  const fences = scanFences(doc.raw);
+  const linked = [...linkTargets(doc.raw, fences), ...demoSources(doc.raw, fences)].flatMap(({ target }) => {
+    const relative = relativeTarget(target);
+    return relative === null ? [] : [path.posix.normalize(path.posix.join(docDir, relative))];
+  });
+  const candidates = [...new Set(linked)].filter((filePath) => !filePath.toLowerCase().endsWith(".md"));
+  const sized = await Promise.all(
+    candidates.map(async (filePath) => ({ filePath, size: await exportableSize(docsRoot, filePath) })),
+  );
+  return sized.filter(({ size }) => size !== null && size <= MAX_EXPORTED_FILE_BYTES).map(({ filePath }) => filePath);
+}
+
+async function exportableSize(docsRoot: string, filePath: string) {
+  const absolute = await resolveInsideRoot(docsRoot, filePath).catch(() => null);
+  const info = absolute ? await stat(absolute).catch(() => null) : null;
+  return info?.isFile() ? info.size : null;
+}
+
+function exportedFiles(docsRoot: string, filePaths: readonly string[]) {
+  return Promise.all(
+    filePaths.map(async (filePath) => ({
+      path: `files/${filePath}`,
+      data: await readFile(path.join(docsRoot, filePath)),
+    })),
+  );
 }
 
 export function expiryMiddleware(expiresAt: Date) {
@@ -82,7 +147,7 @@ export function expiryMiddleware(expiresAt: Date) {
   ].join("\n");
 }
 
-function indexHtml(data: ProjectExport, cssName: string) {
+function indexHtml({ data, title, cssName }: { data: ProjectExport | DocExport; title: string; cssName: string }) {
   const json = JSON.stringify(data).replaceAll("<", "\\u003c");
   return [
     "<!doctype html>",
@@ -91,7 +156,7 @@ function indexHtml(data: ProjectExport, cssName: string) {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="robots" content="noindex, nofollow">',
-    `<title>${escapeHtml(data.detail.project.title)}</title>`,
+    `<title>${escapeHtml(title)}</title>`,
     `<link rel="stylesheet" href="/assets/${cssName}">`,
     "</head>",
     "<body>",

@@ -6,6 +6,7 @@ import type {
   ProjectDetail,
   ProjectStatus,
   PublishRecord,
+  PublishSubject,
   StepResult,
 } from "@timthink/server";
 import { hc } from "hono/client";
@@ -125,8 +126,11 @@ export interface PublishesView {
   publishes: PublishRecord[];
 }
 
-export async function fetchPublishes(project: string): Promise<PublishesView> {
-  const response = await client.api.publish.$get({ query: { project } });
+export async function fetchPublishes(subject: PublishSubject): Promise<PublishesView> {
+  const response =
+    subject.kind === "project"
+      ? await client.api.publish.$get({ query: { project: subject.projectId } })
+      : await client.api.publish.doc.$get({ query: { path: subject.docPath } });
   if (!response.ok) {
     throw new Error(`Publishes request failed (${response.status})`);
   }
@@ -134,12 +138,12 @@ export async function fetchPublishes(project: string): Promise<PublishesView> {
   return view;
 }
 
-export async function publishProject(project: string, ttlHours: number): Promise<PublishRecord> {
-  const token = await sessionToken();
-  const response = await client.api.publish.$post(
-    { json: { project, ttlHours } },
-    { headers: { [TOKEN_HEADER]: token } },
-  );
+export async function publish(subject: PublishSubject, ttlHours: number): Promise<PublishRecord> {
+  const headers = { [TOKEN_HEADER]: await sessionToken() };
+  const response =
+    subject.kind === "project"
+      ? await client.api.publish.$post({ json: { project: subject.projectId, ttlHours } }, { headers })
+      : await client.api.publish.doc.$post({ json: { path: subject.docPath, ttlHours } }, { headers });
   if (!response.ok) {
     throw new Error(await failureMessage(response, "Publishing failed"));
   }
@@ -147,7 +151,7 @@ export async function publishProject(project: string, ttlHours: number): Promise
   return record;
 }
 
-export async function unpublishProject(deploymentId: string) {
+export async function unpublish(deploymentId: string) {
   const token = await sessionToken();
   const response = await client.api.publish.unpublish.$post(
     { json: { deploymentId } },

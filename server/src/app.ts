@@ -32,6 +32,7 @@ import type { ProjectService } from "./projects/projectService.js";
 import type { ProjectRegistry } from "./projects/registry.js";
 import { areaRoutes, type ProjectRouteDeps, projectDetailOf, projectRoutes } from "./projects/routes.js";
 import type { PrService } from "./prs/prService.js";
+import { toExportDoc } from "./publish/exportData.js";
 import type { Publisher } from "./publish/publisher.js";
 import { publishRoutes } from "./publish/routes.js";
 import { ReadOnlyError } from "./readOnly.js";
@@ -244,6 +245,11 @@ function rawPathFrom(requestPath: string): string {
   return requestPath.slice(RAW_PREFIX.length).split("/").map(decodeURIComponent).join("/");
 }
 
+async function readDocRaw(docsRoot: string, docPath: string) {
+  const absolute = await resolveInsideRoot(docsRoot, docPath).catch(() => null);
+  return absolute ? readFile(absolute, "utf8").catch(() => null) : null;
+}
+
 async function serveDocsFile(c: Context, docsRoot: string, requested: string): Promise<Response> {
   let absolute: string;
   try {
@@ -357,8 +363,7 @@ export function createApp(deps: AppDeps) {
       const movedTo = summary ? null : deps.movedDocs.movedTo(docPath);
       if (movedTo) return c.json({ error: "Moved", movedTo }, 404);
       if (!summary) return c.json({ error: "Not found" }, 404);
-      const absolute = await resolveInsideRoot(config.docsRoot, docPath).catch(() => null);
-      const raw = absolute ? await readFile(absolute, "utf8").catch(() => null) : null;
+      const raw = await readDocRaw(config.docsRoot, docPath);
       if (raw === null) return c.json({ error: "Not found" }, 404);
       const detail: DocDetail = {
         summary,
@@ -484,6 +489,12 @@ export function createApp(deps: AppDeps) {
         registry: deps.projects,
         checklists: deps.checklists,
         detailOf: (record) => projectDetailOf(projectRouteDeps, record),
+        docOf: async (docPath) => {
+          const summary = store.getDoc(docPath);
+          const raw = summary ? await readDocRaw(config.docsRoot, docPath) : null;
+          if (!summary || raw === null) return null;
+          return { doc: toExportDoc(summary, raw), repoLink: deps.getIndex().codeRepos[summary.codeRepo] ?? null };
+        },
       }),
     )
     .post("/api/build/launch", zValidator("json", buildBody), async (c) => {

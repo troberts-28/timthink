@@ -1,6 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { rawFileHref, resolveRelative } from "../lib/routes";
-import { usePlanContext } from "./PlanContext";
+import { resolveRelative } from "../lib/routes";
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov"]);
@@ -9,14 +8,15 @@ const DEFAULT_IFRAME_HEIGHT = 420;
 interface DemoEmbedProps {
   attributes: Record<string, string>;
   sourceProps: Record<string, string>;
+  docPath: string;
+  fileHref: (filePath: string) => string;
 }
 
 function extensionOf(filePath: string): string {
   return filePath.slice(filePath.lastIndexOf(".") + 1).toLowerCase();
 }
 
-export function DemoEmbed({ attributes, sourceProps }: DemoEmbedProps) {
-  const { docPath } = usePlanContext();
+export function DemoEmbed({ attributes, sourceProps, docPath, fileHref }: DemoEmbedProps) {
   const src = attributes.src;
   const filePath = src ? resolveRelative(docPath, src) : null;
   if (!src || !filePath) {
@@ -26,12 +26,12 @@ export function DemoEmbed({ attributes, sourceProps }: DemoEmbedProps) {
       </p>
     );
   }
-  const href = rawFileHref(filePath);
+  const href = fileHref(filePath);
   const extension = extensionOf(filePath);
   const height = Number.parseInt(attributes.height ?? "", 10) || DEFAULT_IFRAME_HEIGHT;
 
   return (
-    <figure className="fence m-0 overflow-hidden rounded-card border border-line bg-surface" {...sourceProps}>
+    <figure className="fence overflow-hidden rounded-card border border-line bg-surface" {...sourceProps}>
       <figcaption className="flex items-center gap-2 border-b border-line-soft bg-bg-sunken px-4 py-2 text-meta text-ink-64">
         <span className="font-semibold uppercase tracking-[0.04em]">Demo</span>
         <span className="truncate font-mono">{src}</span>

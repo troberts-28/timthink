@@ -381,7 +381,8 @@
   opacity: 1;
 }
 
-.question-option {
+.question-option,
+.plan-body li.question-option {
   display: flex;
   width: 100%;
   align-items: flex-start;

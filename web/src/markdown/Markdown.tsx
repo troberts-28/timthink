@@ -57,7 +57,7 @@ function Fence(props: ComponentProps<"div">) {
   const code = textOf(props.children).replace(/\n$/, "");
   const sourceProps = sourceAttributes(props);
   if (lang === "mermaid") return <MermaidDiagram code={code} sourceProps={sourceProps} />;
-  if (lang === "demo") return <DemoEmbed attributes={parseInfoString(meta)} sourceProps={sourceProps} />;
+  if (lang === "demo") return <PlanDemo attributes={parseInfoString(meta)} sourceProps={sourceProps} />;
   return (
     <CodeBlock
       code={code}
@@ -67,6 +67,11 @@ function Fence(props: ComponentProps<"div">) {
       contentEnd={numericAttribute(props, "data-ce")}
     />
   );
+}
+
+function PlanDemo(props: { attributes: Record<string, string>; sourceProps: Record<string, string> }) {
+  const { docPath } = usePlanContext();
+  return <DemoEmbed {...props} docPath={docPath} fileHref={rawFileHref} />;
 }
 
 function Div(props: ComponentProps<"div">) {
