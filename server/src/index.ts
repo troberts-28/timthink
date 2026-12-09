@@ -132,7 +132,8 @@ export {
   type PublishSubject,
 } from "./publish/publisher.js";
 export { ExportError } from "./publish/siteExport.js";
-export { VercelClient, VercelError } from "./publish/vercel.js";
+export { readVercelToken, VercelClient, VercelError } from "./publish/vercel.js";
+export { VERCEL_TOKEN_SETUP_COMMAND } from "./publish/vercelToken.js";
 export { ReadOnlyError } from "./readOnly.js";
 export { type AnchorMatch, createAnchor, locateAnchor } from "./reviews/anchor.js";
 export { writeFileAtomic } from "./reviews/atomicWrite.js";

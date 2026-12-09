@@ -1,5 +1,10 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
 import type { ExportFile } from "./siteExport.js";
+import { VERCEL_TOKEN_KEYCHAIN_SERVICE } from "./vercelToken.js";
+
+const execFileAsync = promisify(execFile);
 
 const VERCEL_API = "https://api.vercel.com";
 export const PUBLISH_PROJECT_NAME = "timthink-pages";
@@ -30,6 +35,19 @@ export class VercelError extends Error {
     super(message);
     this.name = "VercelError";
   }
+}
+
+export async function readVercelToken(env: NodeJS.ProcessEnv = process.env) {
+  if (env.VERCEL_TOKEN) {
+    return env.VERCEL_TOKEN;
+  }
+  if (process.platform !== "darwin") {
+    return null;
+  }
+  return execFileAsync("security", ["find-generic-password", "-s", VERCEL_TOKEN_KEYCHAIN_SERVICE, "-w"]).then(
+    ({ stdout }) => stdout.trim() || null,
+    () => null,
+  );
 }
 
 export class VercelClient {

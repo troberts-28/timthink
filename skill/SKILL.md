@@ -113,7 +113,7 @@ A project can carry a `project.page.tsx` in its folder. The hub renders it at th
 
 ## Publishing a project or a plan
 
-`timthink publish <project-id> [--ttl 7d]` puts the project's page, PRs and every doc in full on an unlisted Vercel URL that stops working after the TTL (1h to 90d). `timthink publish <doc.md>` publishes one doc instead, with the files it links to; use it when the user wants to share a single plan. Only publish when the user asks, and tell them anyone with the link can read what you published until it expires. When they ask for the link in a PR description, publish, then add it to the body as `Project page: <url> (until <date>)`, keeping the rest of the body verbatim. It needs `VERCEL_TOKEN` in the environment and the hub running; never ask for the token's value. `timthink unpublish <url>` takes it down early.
+`timthink publish <project-id> [--ttl 7d]` puts the project's page, PRs and every doc in full on an unlisted Vercel URL that stops working after the TTL (1h to 90d). `timthink publish <doc.md>` publishes one doc instead, with the files it links to; use it when the user wants to share a single plan. Only publish when the user asks, and tell them anyone with the link can read what you published until it expires. When they ask for the link in a PR description, publish, then add it to the body as `Project page: <url> (until <date>)`, keeping the rest of the body verbatim. It needs the hub running and a Vercel token, read from `VERCEL_TOKEN` or the `timthink-vercel` Keychain item; never ask for the token's value. `timthink unpublish <url>` takes it down early.
 
 ## `/timthink review [doc]`
 
