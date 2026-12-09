@@ -7,7 +7,7 @@ import type {
   ProjectExport,
   ProjectPr,
 } from "@timthink/server";
-import { parseInfoString, parseQuestionBlock } from "@timthink/server/shared";
+import { parseInfoString } from "@timthink/server/shared";
 import type { Components } from "hast-util-to-jsx-runtime";
 import { ArrowLeft } from "lucide-react";
 import {
@@ -23,9 +23,11 @@ import {
 import { PageContainer, PageHeader, SectionHeading } from "../components/PageHeader";
 import { longDate, pluralise, relativeTime } from "../lib/format";
 import { resolveRelative } from "../lib/routes";
+import { DemoEmbed } from "../markdown/DemoEmbed";
 import { dataAttribute, hastToReact } from "../markdown/hastToReact";
 import { MermaidDiagram } from "../markdown/MermaidDiagram";
 import { markdownToHast } from "../markdown/pipeline";
+import { QuestionCard } from "../markdown/QuestionCard";
 import { PR_STATE_LABELS, PrStateDot } from "../prs/PrVisuals";
 
 const DOC_ROUTE = "#/doc/";
@@ -289,7 +291,7 @@ function docComponents(links: ExportedDocLinks): Partial<Components> {
     ),
     div: (props: ComponentProps<"div">) => {
       const lang = dataAttribute(props, "data-fence");
-      return lang === undefined ? <div {...props} /> : <ExportFence lang={lang} {...props} />;
+      return lang === undefined ? <div {...props} /> : <ExportFence lang={lang} docPath={docPath} {...props} />;
     },
   };
 }
@@ -323,7 +325,7 @@ function fileSrc(docPath: string, src: string | undefined) {
   return resolved ? exportFileHref(resolved) : src;
 }
 
-function ExportFence({ lang, ...props }: ComponentProps<"div"> & { lang: string }) {
+function ExportFence({ lang, docPath, ...props }: ComponentProps<"div"> & { lang: string; docPath: string }) {
   const children = Children.toArray(props.children);
   const code = children
     .filter((child) => typeof child === "string")
@@ -332,23 +334,21 @@ function ExportFence({ lang, ...props }: ComponentProps<"div"> & { lang: string 
   if (lang === "mermaid") {
     return <MermaidDiagram code={code} sourceProps={{}} />;
   }
+  const attributes = parseInfoString(dataAttribute(props, "data-meta") ?? "");
   if (lang === "question") {
-    const question = parseQuestionBlock(code, parseInfoString(dataAttribute(props, "data-meta") ?? ""));
+    const details = children.filter(isValidElement);
     return (
-      <div className="mb-[18px] rounded-card border border-line bg-surface px-4 py-3">
-        <p className="m-0 font-medium text-ink">{question.prompt}</p>
-        <ul className="m-0 mt-2 pl-5">
-          {question.options.map((option) => (
-            <li key={option.label}>
-              {option.label}
-              {option.recommended ? <span className="chip chip-accent ml-2">Recommended</span> : null}
-              {option.summary ? <span className="block text-meta text-ink-64">{option.summary}</span> : null}
-            </li>
-          ))}
-        </ul>
-        {children.filter(isValidElement)}
-      </div>
+      <QuestionCard
+        code={code}
+        attributes={attributes}
+        sourceProps={{}}
+        details={details.length > 0 ? details : null}
+        detailsRange={null}
+      />
     );
+  }
+  if (lang === "demo") {
+    return <DemoEmbed attributes={attributes} sourceProps={{}} docPath={docPath} fileHref={exportFileHref} />;
   }
   return (
     <pre className="mb-[18px] overflow-x-auto rounded-card border border-line-soft bg-surface p-4 font-mono text-meta">

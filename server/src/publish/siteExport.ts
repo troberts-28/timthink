@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import type { CodeRepoInfo } from "../docs/types.js";
 import { scanFences } from "../markdown/fences.js";
-import { linkTargets, relativeTarget } from "../markdown/relativeLinks.js";
+import { demoSources, linkTargets, relativeTarget } from "../markdown/relativeLinks.js";
 import type { ChecklistResults } from "../pages/checklistStore.js";
 import { PROJECT_PAGE_FILE } from "../pages/pageFile.js";
 import type { ProjectDetail } from "../projects/projectView.js";
@@ -107,7 +107,8 @@ async function siteFiles(
 
 async function linkedFilePaths(docsRoot: string, doc: ExportDoc) {
   const docDir = path.posix.dirname(doc.path);
-  const linked = linkTargets(doc.raw, scanFences(doc.raw)).flatMap(({ target }) => {
+  const fences = scanFences(doc.raw);
+  const linked = [...linkTargets(doc.raw, fences), ...demoSources(doc.raw, fences)].flatMap(({ target }) => {
     const relative = relativeTarget(target);
     return relative === null ? [] : [path.posix.normalize(path.posix.join(docDir, relative))];
   });

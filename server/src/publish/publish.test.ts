@@ -84,12 +84,16 @@ describe("publishing a project", () => {
     await mkdir(diagrams);
     await writeFile(path.join(diagrams, "flow.svg"), "<svg/>");
     await writeFile(path.join(diagrams, "unlinked.svg"), "<svg/>");
+    await writeFile(path.join(diagrams, "sketch.html"), "<p>sketch</p>");
     const raw = [
       "# Share this plan",
       "",
       "![Flow](diagrams/flow.svg)",
       "",
       "See [the research](2026-11-08-saved-cards-research.md) and [the hosts file](../../../../etc/hosts).",
+      "",
+      "```demo src=diagrams/sketch.html height=400",
+      "```",
       "",
     ].join("\n");
     const doc = { ...SHARED_PLAN, raw };
@@ -104,6 +108,7 @@ describe("publishing a project", () => {
     const byPath = new Map(files.map((file) => [file.path, file.data.toString("utf8")]));
     expect([...byPath.keys()].filter((filePath) => filePath.startsWith("files/"))).toEqual([
       `files/${CHECKOUT_ID}/diagrams/flow.svg`,
+      `files/${CHECKOUT_ID}/diagrams/sketch.html`,
     ]);
     expect(byPath.get("index.html")).toContain("<title>Share this plan</title>");
     const data: DocExport = JSON.parse(exportJson(byPath.get("index.html") ?? ""));
