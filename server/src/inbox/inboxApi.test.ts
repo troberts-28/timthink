@@ -77,7 +77,7 @@ describe("history, seen and inbox API", () => {
     const view = await runtime.reviews.state(DOC);
     const answered = await runtime.reviews.answer(DOC, view.version, {
       questionId: "burst-policy",
-      prompt: "",
+      prompt: "How should bursts be handled for the free tier?",
       choice: 0,
       choiceText: null,
       note: "",
@@ -90,5 +90,18 @@ describe("history, seen and inbox API", () => {
     expect(history.snapshots[0]?.attribution).toEqual({ kind: "human", name: "Test Reviewer" });
     expect(history.seen?.hash).toBe(history.hash);
     expect(await inboxIds()).toEqual([]);
+  });
+
+  it("reopens an answered question once Claude rewords its prompt", async () => {
+    const absolute = path.join(await realpath(docsRoot), DOC);
+    const raw = await readFile(absolute, "utf8");
+    await writeFile(
+      absolute,
+      raw
+        .replace("status: approved", "status: review")
+        .replace("How should bursts be handled for the free tier?", "Should free-tier bursts get a grace window?"),
+    );
+    await runtime.store.applyChanges([DOC]);
+    expect(await inboxIds()).toEqual([`question:${DOC}#burst-policy`]);
   });
 });

@@ -1,5 +1,5 @@
 import type { DocSummary } from "../docs/types.js";
-import type { DocQuestion } from "../markdown/questionBlock.js";
+import { answersQuestion, type DocQuestion } from "../markdown/questionBlock.js";
 import type { ReviewFile } from "../reviews/schema.js";
 import type { RoundSummary } from "../rounds/roundView.js";
 import type { InboxAttention, InboxItem, InboxResponse } from "./types.js";
@@ -42,10 +42,10 @@ function questionItems(input: InboxDocInput): InboxItem[] {
     (review?.reviews ?? []).filter((entry) => entry.state === "draft").map((entry) => entry.id),
   );
   const sentAnswers = (review?.answers ?? []).filter((answer) => !draftReviews.has(answer.reviewId));
-  const answered = new Set(sentAnswers.map((answer) => answer.questionId));
   const { path, repo, project, title, status } = summary;
   return input.questions.flatMap((question): InboxItem[] => {
-    if (!question.id || answered.has(question.id)) {
+    const isAnswered = sentAnswers.some((answer) => answersQuestion(answer, question));
+    if (!question.id || isAnswered) {
       return [];
     }
     return [

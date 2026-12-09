@@ -1,4 +1,5 @@
 import type { Answer, Message, Review, ReviewView, Thread } from "@timthink/server";
+import { answersQuestion, type QuestionBlock } from "@timthink/server/shared";
 
 export function isDraftThread(review: ReviewView, thread: Thread): boolean {
   return review.draftReviewId !== null && thread.reviewId === review.draftReviewId;
@@ -34,9 +35,9 @@ export function latestSubmittedReview(review: ReviewView | undefined): Review | 
 
 export function answersFor(
   review: ReviewView | undefined,
-  questionId: string,
+  question: Pick<QuestionBlock, "id" | "prompt">,
 ): { draft: Answer | null; latest: Answer | null } {
-  const answers = (review?.answers ?? []).filter((answer) => answer.questionId === questionId);
+  const answers = (review?.answers ?? []).filter((answer) => answersQuestion(answer, question));
   const draft = answers.find((answer) => answer.reviewId === review?.draftReviewId) ?? null;
   const latest = answers.filter((answer) => answer !== draft).at(-1) ?? null;
   return { draft, latest };
