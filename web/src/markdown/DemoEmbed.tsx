@@ -31,7 +31,7 @@ export function DemoEmbed({ attributes, sourceProps, docPath, fileHref }: DemoEm
   const height = Number.parseInt(attributes.height ?? "", 10) || DEFAULT_IFRAME_HEIGHT;
 
   return (
-    <figure className="fence m-0 overflow-hidden rounded-card border border-line bg-surface" {...sourceProps}>
+    <figure className="fence overflow-hidden rounded-card border border-line bg-surface" {...sourceProps}>
       <figcaption className="flex items-center gap-2 border-b border-line-soft bg-bg-sunken px-4 py-2 text-meta text-ink-64">
         <span className="font-semibold uppercase tracking-[0.04em]">Demo</span>
         <span className="truncate font-mono">{src}</span>
