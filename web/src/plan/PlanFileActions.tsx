@@ -1,7 +1,8 @@
-import { Archive, Check, Copy, FolderOpen, RotateCcw } from "lucide-react";
+import { Archive, Check, Copy, FolderOpen, Globe, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { revealInFinder } from "../api/client";
 import { useToast } from "../lib/toast";
+import { PublishDialog } from "../publish/Publishing";
 import type { PlanArchive } from "./usePlanArchive";
 
 const COPIED_FEEDBACK_MS = 1500;
@@ -67,6 +68,18 @@ export function PlanFileActions({ docPath, raw }: { docPath: string; raw: string
       <IconButton label="Show in Finder" onClick={() => void reveal()}>
         <FolderOpen className="size-4" strokeWidth={1.75} aria-hidden />
       </IconButton>
+    </>
+  );
+}
+
+export function PublishPlanButton({ docPath }: { docPath: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton label="Publish plan" onClick={() => setOpen(true)}>
+        <Globe className="size-4" strokeWidth={1.75} aria-hidden />
+      </IconButton>
+      {open ? <PublishDialog subject={{ kind: "doc", docPath }} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

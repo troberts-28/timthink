@@ -1,4 +1,4 @@
-import type { DocKind } from "../docs/types.js";
+import type { CodeRepoInfo, DocKind, DocSummary } from "../docs/types.js";
 import type { ChecklistResults } from "../pages/checklistStore.js";
 import type { ProjectDetail } from "../projects/projectView.js";
 
@@ -15,10 +15,27 @@ export interface ExportDoc {
 }
 
 export interface ProjectExport {
+  kind: "project";
   detail: ProjectDetail;
   pagePath: string;
   docs: ExportDoc[];
   checklists: Record<string, ChecklistResults>;
   publishedAt: string;
   expiresAt: string;
+}
+
+export interface DocExport {
+  kind: "doc";
+  doc: ExportDoc;
+  repoLink: CodeRepoInfo | null;
+  publishedAt: string;
+  expiresAt: string;
+}
+
+export function toExportDoc(
+  doc: Pick<DocSummary, "path" | "title" | "kind" | "codeRepo" | "status" | "date">,
+  raw: string,
+) {
+  const { path, title, kind, codeRepo, status, date } = doc;
+  return { path, title, kind, codeRepo, status, date, raw };
 }

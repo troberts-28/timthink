@@ -1,4 +1,12 @@
-import type { DocKind, ExportDoc, ProjectActivity, ProjectExport, ProjectPr } from "@timthink/server";
+import type {
+  CodeRepoInfo,
+  DocExport,
+  DocKind,
+  ExportDoc,
+  ProjectActivity,
+  ProjectExport,
+  ProjectPr,
+} from "@timthink/server";
 import { parseInfoString, parseQuestionBlock } from "@timthink/server/shared";
 import type { Components } from "hast-util-to-jsx-runtime";
 import { ArrowLeft } from "lucide-react";
@@ -61,6 +69,22 @@ export function ExportApp({ data, Page }: { data: ProjectExport; Page: Component
   );
 }
 
+export function DocExportApp({ data }: { data: DocExport }) {
+  const { doc } = data;
+  const body = useMemo(
+    () => renderDoc({ doc, repoLink: data.repoLink, docPaths: new Set([doc.path]) }),
+    [doc, data.repoLink],
+  );
+  return (
+    <main className="min-h-screen bg-bg text-ink">
+      <PageContainer>
+        <PageHeader eyebrow={KIND_HEADINGS[doc.kind]} title={doc.title} meta={<PublishedMeta published={data} />} />
+        <article className="plan-body">{body}</article>
+      </PageContainer>
+    </main>
+  );
+}
+
 function useOpenDocPath() {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
@@ -79,7 +103,7 @@ function Overview({ data, Page }: { data: ProjectExport; Page: ComponentType | n
   const { project, area, prs, activity } = data.detail;
   return (
     <PageContainer>
-      <PageHeader eyebrow={area?.title ?? "Project"} title={project.title} meta={<PublishedMeta data={data} />} />
+      <PageHeader eyebrow={area?.title ?? "Project"} title={project.title} meta={<PublishedMeta published={data} />} />
       {project.summary ? (
         <p className="m-0 -mt-4 mb-8 max-w-[72ch] text-[16px] leading-[1.6] text-ink-64">{project.summary}</p>
       ) : null}
@@ -120,10 +144,10 @@ function Overview({ data, Page }: { data: ProjectExport; Page: ComponentType | n
   );
 }
 
-function PublishedMeta({ data }: { data: ProjectExport }) {
+function PublishedMeta({ published }: { published: Pick<DocExport, "publishedAt" | "expiresAt"> }) {
   return (
     <span>
-      Published {longDate(isoDay(data.publishedAt))} · readable until {longDate(isoDay(data.expiresAt))}
+      Published {longDate(isoDay(published.publishedAt))} · readable until {longDate(isoDay(published.expiresAt))}
     </span>
   );
 }
@@ -209,7 +233,15 @@ function ActivityRow({ entry }: { entry: ProjectActivity }) {
 }
 
 function DocView({ data, doc }: { data: ProjectExport; doc: ExportDoc }) {
-  const body = useMemo(() => renderDoc(data, doc), [data, doc]);
+  const body = useMemo(
+    () =>
+      renderDoc({
+        doc,
+        repoLink: data.detail.repoLinks[doc.codeRepo] ?? null,
+        docPaths: new Set(data.docs.map((entry) => entry.path)),
+      }),
+    [data, doc],
+  );
   return (
     <PageContainer>
       <a href="#/" className="mb-6 inline-flex items-center gap-1.5 text-meta text-ink-64 hover:text-ink">
@@ -222,20 +254,36 @@ function DocView({ data, doc }: { data: ProjectExport; doc: ExportDoc }) {
   );
 }
 
-function renderDoc(data: ProjectExport, doc: ExportDoc): ReactNode {
-  const repoLink = data.detail.repoLinks[doc.codeRepo];
+interface ExportedDocLinks {
+  docPath: string;
+  docPaths: ReadonlySet<string>;
+}
+
+function renderDoc({
+  doc,
+  repoLink,
+  docPaths,
+}: {
+  doc: ExportDoc;
+  repoLink: CodeRepoInfo | null;
+  docPaths: ReadonlySet<string>;
+}): ReactNode {
   const { hast } = markdownToHast(doc.raw, {
     github: repoLink?.github ?? null,
     prLinks: repoLink?.prLinks ?? "github",
     docPath: doc.path,
-    repoDocPaths: data.docs.map((entry) => entry.path),
+    repoDocPaths: [...docPaths],
   });
-  return hastToReact(hast, docComponents(doc.path));
+  return hastToReact(hast, docComponents({ docPath: doc.path, docPaths }));
 }
 
-function docComponents(docPath: string): Partial<Components> {
+function docComponents(links: ExportedDocLinks): Partial<Components> {
+  const { docPath } = links;
   return {
-    a: ({ href, ...props }: ComponentProps<"a">) => <a {...props} href={exportHref(docPath, href)} />,
+    a: ({ href, ...props }: ComponentProps<"a">) => {
+      const exportedHref = exportHref(links, href);
+      return href && exportedHref === undefined ? <span>{props.children}</span> : <a {...props} href={exportedHref} />;
+    },
     img: ({ src, ...props }: ComponentProps<"img">) => (
       <img {...props} alt={props.alt ?? ""} src={fileSrc(docPath, src)} />
     ),
@@ -246,19 +294,25 @@ function docComponents(docPath: string): Partial<Components> {
   };
 }
 
-function exportHref(docPath: string, href: string | undefined) {
+function exportHref({ docPath, docPaths }: ExportedDocLinks, href: string | undefined) {
   if (!href || href.startsWith("#") || EXTERNAL_URL.test(href)) {
     return href;
   }
   if (href.startsWith(HUB_DOC_ROUTE)) {
-    return docRoute(decodeURIComponent(href.slice(HUB_DOC_ROUTE.length)));
+    return exportedDocRoute(docPaths, decodeURIComponent(href.slice(HUB_DOC_ROUTE.length)));
   }
   const [target = "", anchor] = href.split("#");
   const resolved = resolveRelative(docPath, decodeURIComponent(target));
   if (!resolved) {
     return href;
   }
-  return resolved.endsWith(".md") ? docRoute(resolved) : exportFileHref(resolved) + (anchor ? `#${anchor}` : "");
+  return resolved.endsWith(".md")
+    ? exportedDocRoute(docPaths, resolved)
+    : exportFileHref(resolved) + (anchor ? `#${anchor}` : "");
+}
+
+function exportedDocRoute(docPaths: ReadonlySet<string>, docPath: string) {
+  return docPaths.has(docPath) ? docRoute(docPath) : undefined;
 }
 
 function fileSrc(docPath: string, src: string | undefined) {

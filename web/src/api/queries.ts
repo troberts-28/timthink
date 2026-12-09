@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { HubEvent } from "@timthink/server";
+import type { HubEvent, PublishSubject } from "@timthink/server";
 import { useEffect } from "react";
 import { fetchHistory, fetchInbox, fetchSnapshot } from "./changes";
 import { fetchAttachments, fetchDoc, fetchDocSessions, fetchIndex, resolveCode } from "./client";
@@ -28,7 +28,7 @@ export const queryKeys = {
   project: (id: string) => ["project", id] as const,
   projectPage: (id: string) => ["project", id, "page"] as const,
   checklist: (id: string, checklist: string) => ["project", id, "checklist", checklist] as const,
-  publishes: (projectId: string) => ["publishes", projectId] as const,
+  publishes: (subject: PublishSubject) => ["publishes", subject] as const,
   areaRoot: ["area"] as const,
   area: (id: string) => ["area", id] as const,
   areaPage: (id: string) => ["area", id, "page"] as const,
@@ -73,10 +73,10 @@ export function useArea(id: string) {
   });
 }
 
-export function usePublishes(projectId: string) {
+export function usePublishes(subject: PublishSubject) {
   return useQuery({
-    queryKey: queryKeys.publishes(projectId),
-    queryFn: () => fetchPublishes(projectId),
+    queryKey: queryKeys.publishes(subject),
+    queryFn: () => fetchPublishes(subject),
     staleTime: 60_000,
   });
 }

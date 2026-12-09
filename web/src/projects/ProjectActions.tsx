@@ -7,7 +7,7 @@ import { Dialog } from "../components/Dialog";
 import { RenameDialog } from "../components/RenameDialog";
 import { TopBarSlot } from "../components/TopBarSlot";
 import { useToast } from "../lib/toast";
-import { PublishButton } from "./ProjectPublishing";
+import { PublishButton } from "../publish/Publishing";
 
 type ProjectEnd = Extract<ProjectStatus, "shipped" | "dropped">;
 
@@ -29,7 +29,7 @@ export function ProjectActions({ project }: { project: ProjectEntry }) {
           Rename
         </Button>
         <ArchiveProjectButton project={project} />
-        <PublishButton projectId={project.id} />
+        <PublishButton subject={{ kind: "project", projectId: project.id }} />
       </span>
       {renaming ? (
         <RenameDialog

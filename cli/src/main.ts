@@ -5,12 +5,17 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   BIND_HOST,
+  type CodeRepoInfo,
   claudeSessionOfAncestor,
   createPsRunner,
+  type DocDetail,
+  type DocsIndex,
+  type ExportDoc,
   loadConfig,
   type ProjectDetail,
   ProjectRegistry,
   type TimthinkConfig,
+  toExportDoc,
 } from "@timthink/server";
 import { ARCHIVE_USAGE, runArchive } from "./commands/archive.js";
 import { runCheck } from "./commands/check.js";
@@ -53,9 +58,9 @@ Commands:
   round <command>       Create decision rounds and wait for your answers (see \`timthink round --help\`)
   session label "<text>"
                         Name the Claude session this runs in, on its project's page
-  publish <project> [--ttl 7d]
-                        Publish a project to an unlisted Vercel URL that expires (needs VERCEL_TOKEN)
-  unpublish <url>       Take a published project down again
+  publish <project | doc.md> [--ttl 7d]
+                        Publish a project or one doc to an unlisted Vercel URL that expires (needs VERCEL_TOKEN)
+  unpublish <url>       Take a published project or doc down again
   archive <doc>         Archive a plan; also --list (see \`timthink archive --help\`)
   unarchive <doc>       Keep a plan active, even when its project is shipped or dropped
   doctor                Check every installed component and print fixes
@@ -126,6 +131,26 @@ async function fetchHubProject(config: TimthinkConfig, projectId: string): Promi
   }
   const detail: ProjectDetail = await response.json();
   return detail;
+}
+
+async function fetchHubDoc(
+  config: TimthinkConfig,
+  docPath: string,
+): Promise<{ doc: ExportDoc; repoLink: CodeRepoInfo | null } | null> {
+  const hub = `http://${BIND_HOST}:${config.port}`;
+  const [docResponse, indexResponse] = await Promise.all([
+    fetch(`${hub}/api/doc?path=${encodeURIComponent(docPath)}`),
+    fetch(`${hub}/api/index`),
+  ]);
+  if (!docResponse.ok || !indexResponse.ok) {
+    return null;
+  }
+  const detail: DocDetail = await docResponse.json();
+  const index: DocsIndex = await indexResponse.json();
+  return {
+    doc: toExportDoc(detail.summary, detail.raw),
+    repoLink: index.codeRepos[detail.summary.codeRepo] ?? null,
+  };
 }
 
 function ownSessionId(config: TimthinkConfig) {
@@ -245,6 +270,7 @@ async function main(argv: string[]): Promise<number> {
         io: { out: (text) => console.log(text), err: (text) => console.error(text) },
         vercelToken: process.env.VERCEL_TOKEN,
         fetchDetail: (projectId) => fetchHubProject(config, projectId),
+        fetchDoc: (docPath) => fetchHubDoc(config, docPath),
       });
     case "unpublish":
       return runUnpublish({

@@ -122,15 +122,16 @@ export type {
   ReviewDecision,
   StackItem,
 } from "./prs/types.js";
-export type { ExportDoc, ProjectExport } from "./publish/exportData.js";
-export { ExportError } from "./publish/projectExport.js";
+export { type DocExport, type ExportDoc, type ProjectExport, toExportDoc } from "./publish/exportData.js";
 export {
   MAX_PUBLISH_TTL_MS,
   MIN_PUBLISH_TTL_MS,
   PublishError,
   Publisher,
   type PublishRecord,
+  type PublishSubject,
 } from "./publish/publisher.js";
+export { ExportError } from "./publish/siteExport.js";
 export { VercelClient, VercelError } from "./publish/vercel.js";
 export { ReadOnlyError } from "./readOnly.js";
 export { type AnchorMatch, createAnchor, locateAnchor } from "./reviews/anchor.js";

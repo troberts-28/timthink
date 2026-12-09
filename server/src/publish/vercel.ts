@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ExportFile } from "./projectExport.js";
+import type { ExportFile } from "./siteExport.js";
 
 const VERCEL_API = "https://api.vercel.com";
 export const PUBLISH_PROJECT_NAME = "timthink-pages";

@@ -4,13 +4,23 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ProjectDetail } from "../projects/projectView.js";
 import { createRuntime, type Runtime } from "../server.js";
 import { copyFixtureDocs, makeTempDir, testConfig } from "../test/fixtures.js";
-import { EXPORT_DATA_ELEMENT_ID, type ProjectExport } from "./exportData.js";
-import { buildProjectExport } from "./projectExport.js";
-import { PublishError, Publisher } from "./publisher.js";
+import { type DocExport, EXPORT_DATA_ELEMENT_ID, type ProjectExport } from "./exportData.js";
+import { PUBLISHES_FILE, PublishError, Publisher } from "./publisher.js";
+import { buildDocExport, buildProjectExport } from "./siteExport.js";
 import { VercelClient } from "./vercel.js";
 
 const BASE = "http://127.0.0.1:7420";
 const CHECKOUT_ID = "payments/checkout-v2";
+const CHECKOUT = { kind: "project" as const, projectId: CHECKOUT_ID };
+const SHARED_PLAN = {
+  path: `${CHECKOUT_ID}/2026-12-01-share-plan.md`,
+  title: "Share this plan",
+  kind: "plan" as const,
+  codeRepo: "payments",
+  status: "review",
+  date: "2026-12-01",
+  raw: "# Share this plan\n",
+};
 const PUBLISHED_AT = new Date("2026-11-22T10:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE = `import { Checklist, Section, Step } from "timthink/page";
@@ -61,12 +71,43 @@ describe("publishing a project", () => {
     expect(byPath.get("app.js")?.length).toBeLessThan(1_500_000);
     expect(byPath.get("middleware.js")).toContain(String(PUBLISHED_AT.getTime() + DAY_MS));
 
-    const data = exportData(byPath.get("index.html") ?? "");
+    const data: ProjectExport = JSON.parse(exportJson(byPath.get("index.html") ?? ""));
     expect(data.docs.map((doc) => doc.path).sort()).toEqual(detail.project.docs.map((doc) => doc.path).sort());
     expect(data.docs.every((doc) => doc.raw.length > 0)).toBe(true);
     expect(data.detail.sessions).toEqual([]);
     expect(data.checklists.smoke?.steps.pay?.outcome).toBe("pass");
     expect(data.expiresAt).toBe("2026-11-23T10:00:00.000Z");
+  });
+
+  it("exports one doc with only the files it links to", async () => {
+    const diagrams = path.join(docsRoot, CHECKOUT_ID, "diagrams");
+    await mkdir(diagrams);
+    await writeFile(path.join(diagrams, "flow.svg"), "<svg/>");
+    await writeFile(path.join(diagrams, "unlinked.svg"), "<svg/>");
+    const raw = [
+      "# Share this plan",
+      "",
+      "![Flow](diagrams/flow.svg)",
+      "",
+      "See [the research](2026-11-08-saved-cards-research.md) and [the hosts file](../../../../etc/hosts).",
+      "",
+    ].join("\n");
+    const doc = { ...SHARED_PLAN, raw };
+    const files = await buildDocExport({
+      docsRoot,
+      webDist,
+      doc,
+      repoLink: null,
+      publishedAt: PUBLISHED_AT,
+      expiresAt: new Date(PUBLISHED_AT.getTime() + DAY_MS),
+    });
+    const byPath = new Map(files.map((file) => [file.path, file.data.toString("utf8")]));
+    expect([...byPath.keys()].filter((filePath) => filePath.startsWith("files/"))).toEqual([
+      `files/${CHECKOUT_ID}/diagrams/flow.svg`,
+    ]);
+    expect(byPath.get("index.html")).toContain("<title>Share this plan</title>");
+    const data: DocExport = JSON.parse(exportJson(byPath.get("index.html") ?? ""));
+    expect(data).toMatchObject({ kind: "doc", doc, expiresAt: "2026-11-23T10:00:00.000Z" });
   });
 
   it("publishes to Vercel, removes the deployment once it expires, and unpublishes on request", async () => {
@@ -81,7 +122,7 @@ describe("publishing a project", () => {
     });
     const request = { detail, checklists: {}, ttlMs: DAY_MS };
 
-    const first = await publisher.publish(request);
+    const first = await publisher.publishProject(request);
     expect(first).toMatchObject({ deploymentId: "dpl_2", projectId: CHECKOUT_ID, url: "https://deploy-2.vercel.app" });
     expect(vercel.calls.filter((call) => !call.startsWith("POST /v2/files"))).toEqual([
       "GET /v2/user",
@@ -92,20 +133,45 @@ describe("publishing a project", () => {
       "POST /v13/deployments?skipAutoDetectionConfirmation=1&teamId=team_1",
     ]);
     expect(vercel.deployments.map((deployment) => deployment.target ?? "preview")).toEqual(["production", "preview"]);
-    expect(await publisher.live(CHECKOUT_ID)).toEqual([first]);
+    expect(await publisher.live(CHECKOUT)).toEqual([first]);
 
     now = new Date(PUBLISHED_AT.getTime() + DAY_MS);
-    expect(await publisher.live(CHECKOUT_ID)).toEqual([]);
+    expect(await publisher.live(CHECKOUT)).toEqual([]);
     expect(await publisher.removeExpired()).toEqual(["dpl_2"]);
     expect(vercel.calls.at(-1)).toBe("DELETE /v13/deployments/dpl_2?teamId=team_1");
 
-    const second = await publisher.publish(request);
+    const second = await publisher.publishProject(request);
     await publisher.unpublish(second.url);
     expect(vercel.calls.at(-1)).toBe(`DELETE /v13/deployments/${second.deploymentId}?teamId=team_1`);
-    expect(await publisher.live(CHECKOUT_ID)).toEqual([]);
-    await expect(publisher.publish({ ...request, ttlMs: 90 * DAY_MS + 1 })).rejects.toMatchObject({
+    expect(await publisher.live(CHECKOUT)).toEqual([]);
+    await expect(publisher.publishProject({ ...request, ttlMs: 90 * DAY_MS + 1 })).rejects.toMatchObject({
       code: "invalid-ttl",
     });
+  });
+
+  it("publishes a doc on its own, and reads older records as project publishes", async () => {
+    const stateDir = await makeTempDir();
+    const legacyRecord = {
+      deploymentId: "dpl_old",
+      projectId: CHECKOUT_ID,
+      url: "https://old.vercel.app",
+      publishedAt: PUBLISHED_AT.toISOString(),
+      expiresAt: new Date(PUBLISHED_AT.getTime() + DAY_MS).toISOString(),
+    };
+    await writeFile(path.join(stateDir, PUBLISHES_FILE), JSON.stringify({ publishes: [legacyRecord] }));
+    const publisher = new Publisher({
+      docsRoot,
+      stateDir,
+      webDist,
+      vercel: new VercelClient({ token: "test-token", fetch: fakeVercel().fetch }),
+      now: () => PUBLISHED_AT,
+    });
+    const docPath = SHARED_PLAN.path;
+
+    const published = await publisher.publishDoc({ doc: SHARED_PLAN, repoLink: null, ttlMs: DAY_MS });
+    expect(published).toMatchObject({ kind: "doc", docPath });
+    expect(await publisher.live({ kind: "doc", docPath })).toEqual([published]);
+    expect(await publisher.live(CHECKOUT)).toEqual([{ kind: "project", ...legacyRecord }]);
   });
 
   it("refuses to publish without a Vercel token", async () => {
@@ -117,15 +183,17 @@ describe("publishing a project", () => {
       now: () => PUBLISHED_AT,
     });
     expect(publisher.canPublish).toBe(false);
-    await expect(publisher.publish({ detail, checklists: {}, ttlMs: DAY_MS })).rejects.toBeInstanceOf(PublishError);
+    await expect(publisher.publishProject({ detail, checklists: {}, ttlMs: DAY_MS })).rejects.toBeInstanceOf(
+      PublishError,
+    );
   });
 });
 
-function exportData(html: string): ProjectExport {
+function exportJson(html: string) {
   const match = new RegExp(`<script type="application/json" id="${EXPORT_DATA_ELEMENT_ID}">(.*?)</script>`, "s").exec(
     html,
   );
-  return JSON.parse(match?.[1] ?? "null");
+  return match?.[1] ?? "null";
 }
 
 function sessionView(): ProjectDetail["sessions"][number] {

@@ -1,6 +1,8 @@
 import {
   ChecklistStore,
+  type CodeRepoInfo,
   defaultWebDist,
+  type ExportDoc,
   ExportError,
   type ProjectDetail,
   ProjectRegistry,
@@ -11,13 +13,15 @@ import {
   VercelClient,
   VercelError,
 } from "@timthink/server";
+import { resolveDocArgument } from "./review.js";
+import { DocOutsideRootError } from "./url.js";
 
-export const PUBLISH_USAGE = `Usage: timthink publish <project> [--ttl 7d]
+export const PUBLISH_USAGE = `Usage: timthink publish <project | doc.md> [--ttl 7d]
        timthink unpublish <url>
 
-Publishes a project's page, PRs and docs to an unlisted Vercel URL that stops working after --ttl
-(1h to 90d; default 7d). Anyone with the link can read every doc in the project until then.
-Needs VERCEL_TOKEN in the environment and the hub running.`;
+Publishes a project's page, PRs and docs, or a single doc, to an unlisted Vercel URL that stops
+working after --ttl (1h to 90d; default 7d). Anyone with the link can read what you published until
+then. Needs VERCEL_TOKEN in the environment and the hub running.`;
 
 const DEFAULT_TTL = "7d";
 const TTL_PATTERN = /^(\d+)([hd])$/;
@@ -36,9 +40,11 @@ export interface PublishCommand {
   io: PublishIo;
   vercelToken: string | undefined;
   fetchDetail: (projectId: string) => Promise<ProjectDetail | null>;
+  fetchDoc: (docPath: string) => Promise<{ doc: ExportDoc; repoLink: CodeRepoInfo | null } | null>;
 }
 
-export async function runPublish({ config, target, ttl, io, vercelToken, fetchDetail }: PublishCommand) {
+export async function runPublish(command: PublishCommand) {
+  const { target, ttl, io } = command;
   if (!target) {
     io.err(PUBLISH_USAGE);
     return 1;
@@ -48,6 +54,33 @@ export async function runPublish({ config, target, ttl, io, vercelToken, fetchDe
     io.err(`Give --ttl as hours or days, like 12h or 7d`);
     return 1;
   }
+  return target.toLowerCase().endsWith(".md")
+    ? publishDoc({ ...command, target, ttlMs })
+    : publishProject({ ...command, target, ttlMs });
+}
+
+export async function runUnpublish({
+  config,
+  target,
+  io,
+  vercelToken,
+}: Omit<PublishCommand, "ttl" | "fetchDetail" | "fetchDoc">) {
+  if (!target) {
+    io.err(PUBLISH_USAGE);
+    return 1;
+  }
+  return runWithPublisher(publisherFor(config, vercelToken), io, async (publisher) => {
+    const removed = await publisher.unpublish(target);
+    io.out(`Unpublished ${removed.url}`);
+  });
+}
+
+interface PublishTarget extends PublishCommand {
+  target: string;
+  ttlMs: number;
+}
+
+async function publishProject({ config, target, ttlMs, io, vercelToken, fetchDetail }: PublishTarget) {
   const registry = new ProjectRegistry(config.docsRoot);
   await registry.scan();
   const record = registry.project(target);
@@ -62,21 +95,34 @@ export async function runPublish({ config, target, ttl, io, vercelToken, fetchDe
   }
   const checklists = await new ChecklistStore(config.docsRoot, true).readAll(projectChecklistOwner(record));
   return runWithPublisher(publisherFor(config, vercelToken), io, async (publisher) => {
-    const published = await publisher.publish({ detail, checklists, ttlMs });
-    io.out(published.url);
-    io.out(`Anyone with the link can read it until ${published.expiresAt}. Vercel takes a minute to bring it up.`);
+    reportPublished(io, await publisher.publishProject({ detail, checklists, ttlMs }));
   });
 }
 
-export async function runUnpublish({ config, target, io, vercelToken }: Omit<PublishCommand, "ttl" | "fetchDetail">) {
-  if (!target) {
-    io.err(PUBLISH_USAGE);
+async function publishDoc({ config, target, ttlMs, io, vercelToken, fetchDoc }: PublishTarget) {
+  const docPath = await resolveDocArgument(config.docsRoot, target).catch((error: unknown) => {
+    if (error instanceof DocOutsideRootError) {
+      return null;
+    }
+    throw error;
+  });
+  if (docPath === null) {
+    io.err(`${target} isn't in the docs root (${config.docsRoot}).`);
+    return 1;
+  }
+  const found = await fetchDoc(docPath).catch(() => null);
+  if (!found) {
+    io.err(`Couldn't read ${docPath} from the hub. Check the path, and that the hub is running (\`timthink doctor\`).`);
     return 1;
   }
   return runWithPublisher(publisherFor(config, vercelToken), io, async (publisher) => {
-    const removed = await publisher.unpublish(target);
-    io.out(`Unpublished ${removed.url}`);
+    reportPublished(io, await publisher.publishDoc({ ...found, ttlMs }));
   });
+}
+
+function reportPublished(io: PublishIo, published: { url: string; expiresAt: string }) {
+  io.out(published.url);
+  io.out(`Anyone with the link can read it until ${published.expiresAt}. Vercel takes a minute to bring it up.`);
 }
 
 function ttlToMs(ttl: string) {

@@ -1,27 +1,35 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import type { CodeRepoInfo } from "../docs/types.js";
 import type { ChecklistResults } from "../pages/checklistStore.js";
 import type { ProjectDetail } from "../projects/projectView.js";
 import { writeFileAtomic } from "../reviews/atomicWrite.js";
 import { withFileLock } from "../reviews/fileLock.js";
-import { buildProjectExport } from "./projectExport.js";
+import type { ExportDoc } from "./exportData.js";
+import { buildDocExport, buildProjectExport, type ExportFile, type PublishWindow } from "./siteExport.js";
 import type { VercelClient } from "./vercel.js";
 
 export const PUBLISHES_FILE = "publishes.json";
 export const MIN_PUBLISH_TTL_MS = 60 * 60 * 1000;
 export const MAX_PUBLISH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-const publishRecordSchema = z.object({
+const projectSubjectSchema = z.object({ kind: z.literal("project").default("project"), projectId: z.string().min(1) });
+const docSubjectSchema = z.object({ kind: z.literal("doc"), docPath: z.string().min(1) });
+const deploymentFields = {
   deploymentId: z.string().min(1),
-  projectId: z.string().min(1),
   url: z.string().url(),
   publishedAt: z.string(),
   expiresAt: z.string(),
-});
+};
+const publishRecordSchema = z.union([
+  projectSubjectSchema.extend(deploymentFields),
+  docSubjectSchema.extend(deploymentFields),
+]);
 
 const publishesFileSchema = z.object({ publishes: z.array(publishRecordSchema) });
 
+export type PublishSubject = z.infer<typeof projectSubjectSchema> | z.infer<typeof docSubjectSchema>;
 export type PublishRecord = z.infer<typeof publishRecordSchema>;
 
 export const PUBLISH_ERROR_CODES = ["no-token", "invalid-ttl", "not-found"] as const;
@@ -44,9 +52,15 @@ export interface PublisherOptions {
   now: () => Date;
 }
 
-export interface PublishRequest {
+export interface ProjectPublishRequest {
   detail: ProjectDetail;
   checklists: Record<string, ChecklistResults>;
+  ttlMs: number;
+}
+
+export interface DocPublishRequest {
+  doc: ExportDoc;
+  repoLink: CodeRepoInfo | null;
   ttlMs: number;
 }
 
@@ -57,32 +71,22 @@ export class Publisher {
     return this.options.vercel !== null;
   }
 
-  async publish({ detail, checklists, ttlMs }: PublishRequest): Promise<PublishRecord> {
-    const vercel = this.requireVercel();
-    if (!Number.isFinite(ttlMs) || ttlMs < MIN_PUBLISH_TTL_MS || ttlMs > MAX_PUBLISH_TTL_MS) {
-      throw new PublishError("invalid-ttl", "Publish for between an hour and 90 days");
-    }
-    await this.removeExpired();
-    const publishedAt = this.options.now();
-    const expiresAt = new Date(publishedAt.getTime() + ttlMs);
-    const files = await buildProjectExport({
-      docsRoot: this.options.docsRoot,
-      webDist: this.options.webDist,
-      detail,
-      checklists,
-      publishedAt,
-      expiresAt,
+  publishProject({ detail, checklists, ttlMs }: ProjectPublishRequest) {
+    const { docsRoot, webDist } = this.options;
+    return this.publish({
+      subject: { kind: "project", projectId: detail.project.id },
+      ttlMs,
+      buildFiles: (window) => buildProjectExport({ docsRoot, webDist, detail, checklists, ...window }),
     });
-    const deployment = await vercel.deploy(files);
-    const record: PublishRecord = {
-      deploymentId: deployment.id,
-      projectId: detail.project.id,
-      url: deployment.url,
-      publishedAt: publishedAt.toISOString(),
-      expiresAt: expiresAt.toISOString(),
-    };
-    await this.update((records) => [...records, record]);
-    return record;
+  }
+
+  publishDoc({ doc, repoLink, ttlMs }: DocPublishRequest) {
+    const { docsRoot, webDist } = this.options;
+    return this.publish({
+      subject: { kind: "doc", docPath: doc.path },
+      ttlMs,
+      buildFiles: (window) => buildDocExport({ docsRoot, webDist, doc, repoLink, ...window }),
+    });
   }
 
   async unpublish(deploymentIdOrUrl: string) {
@@ -118,11 +122,39 @@ export class Publisher {
     return removed;
   }
 
-  async live(projectId: string) {
+  async live(subject: PublishSubject) {
     const now = this.options.now().getTime();
     return (await this.records()).filter(
-      (record) => record.projectId === projectId && Date.parse(record.expiresAt) > now,
+      (record) => publishesSubject(record, subject) && Date.parse(record.expiresAt) > now,
     );
+  }
+
+  private async publish({
+    subject,
+    ttlMs,
+    buildFiles,
+  }: {
+    subject: PublishSubject;
+    ttlMs: number;
+    buildFiles: (window: PublishWindow) => Promise<ExportFile[]>;
+  }): Promise<PublishRecord> {
+    const vercel = this.requireVercel();
+    if (!Number.isFinite(ttlMs) || ttlMs < MIN_PUBLISH_TTL_MS || ttlMs > MAX_PUBLISH_TTL_MS) {
+      throw new PublishError("invalid-ttl", "Publish for between an hour and 90 days");
+    }
+    await this.removeExpired();
+    const publishedAt = this.options.now();
+    const expiresAt = new Date(publishedAt.getTime() + ttlMs);
+    const deployment = await vercel.deploy(await buildFiles({ publishedAt, expiresAt }));
+    const record: PublishRecord = {
+      ...subject,
+      deploymentId: deployment.id,
+      url: deployment.url,
+      publishedAt: publishedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
+    await this.update((records) => [...records, record]);
+    return record;
   }
 
   private requireVercel() {
@@ -149,6 +181,13 @@ export class Publisher {
       await writeFileAtomic(this.filePath, `${JSON.stringify({ publishes }, null, 2)}\n`);
     });
   }
+}
+
+function publishesSubject(record: PublishRecord, subject: PublishSubject) {
+  if (record.kind === "project") {
+    return subject.kind === "project" && record.projectId === subject.projectId;
+  }
+  return subject.kind === "doc" && record.docPath === subject.docPath;
 }
 
 function parseJson(text: string): unknown {
