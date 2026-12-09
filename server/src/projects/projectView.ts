@@ -8,6 +8,7 @@ import type {
   IndexedDoc,
   ProjectEntry,
 } from "../docs/types.js";
+import { answersQuestion } from "../markdown/questionBlock.js";
 import { PROJECT_PAGE_FILE } from "../pages/pageFile.js";
 import { isTerminal, type PrInfo } from "../prs/types.js";
 import type { ReviewFile } from "../reviews/schema.js";
@@ -309,9 +310,7 @@ async function reviewItems(deps: ProjectViewDeps, docs: ReadonlyArray<Pick<Index
   const activity: ProjectActivity[] = [];
   for (const doc of docs) {
     const review = await deps.readReview(doc.path);
-    const pendingAnswers = new Set(
-      (review?.answers ?? []).filter((answer) => answer.ack === null).map((answer) => answer.questionId),
-    );
+    const pendingAnswers = (review?.answers ?? []).filter((answer) => answer.ack === null);
     for (const question of deps.contentOf(doc.path)?.questions ?? []) {
       questions.push({
         docPath: doc.path,
@@ -319,7 +318,7 @@ async function reviewItems(deps: ProjectViewDeps, docs: ReadonlyArray<Pick<Index
         questionId: question.id,
         prompt: question.prompt,
         line: question.line,
-        answered: question.id !== null && pendingAnswers.has(question.id),
+        answered: pendingAnswers.some((answer) => answersQuestion(answer, question)),
       });
     }
     if (!review) {

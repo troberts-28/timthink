@@ -8,6 +8,7 @@ export {
 } from "./build/buildCommand.js";
 export { type Fence, parseInfoString, scanFences } from "./markdown/fences.js";
 export {
+  answersQuestion,
   type DetailsSectionKind,
   type DocQuestion,
   detailsSectionKind,

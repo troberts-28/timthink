@@ -78,6 +78,13 @@ export function parseQuestionBlock(code: string, attributes: Record<string, stri
   return { id: attributes.id ?? null, prompt: promptLines.join(" "), options, details };
 }
 
+export function answersQuestion(
+  answer: { questionId: string; prompt: string },
+  question: Pick<QuestionBlock, "id" | "prompt">,
+) {
+  return answer.questionId === question.id && answer.prompt === question.prompt;
+}
+
 export function questionsIn(raw: string): DocQuestion[] {
   return scanFences(raw)
     .filter((fence) => fence.lang === "question")

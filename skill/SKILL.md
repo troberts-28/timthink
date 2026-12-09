@@ -127,7 +127,7 @@ The user submitted a review in the hub. Work through all of it.
    - Outdated threads: the passage has changed. Check whether the comment still applies.
 4. **Reply to each thread** with what you did: `timthink review reply <doc> <thread-id> "<what changed, or why not>"`. For long replies, pipe the text on stdin and pass `-` as the message.
 5. **Resolve** threads you fully addressed: `timthink review resolve <doc> <thread-id>` (add `--message "…"` to reply and resolve in one step). Leave a thread open when you disagree or need the user's input, and say so in your reply.
-6. **Answers.** Fold each chosen option and note into the plan (turn the question block into a decided statement), then `timthink review answer-ack <doc> <question-id> --message "<what you decided>"`.
+6. **Answers.** Fold each chosen option and note into the plan (turn the question block into a decided statement), then `timthink review answer-ack <doc> <question-id> --message "<what you decided>"`. When a note leaves the decision open, reframe the question instead: keep its `id` but reword the prompt, which reopens it in the hub and clears the old answer, then ack with what you changed.
 7. **Finish.** `timthink review addressed <doc>`, then summarise in chat: what changed, what you declined, and what still needs the user.
 
 Rules:

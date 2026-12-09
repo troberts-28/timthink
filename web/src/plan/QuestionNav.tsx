@@ -1,5 +1,5 @@
 import type { ReviewView } from "@timthink/server";
-import { questionsIn } from "@timthink/server/shared";
+import { type DocQuestion, questionsIn } from "@timthink/server/shared";
 import { Check, ChevronDown, ChevronUp, CircleHelp } from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { pluralise } from "../lib/format";
@@ -26,8 +26,11 @@ export function QuestionNav({ raw, scrollContainerId }: QuestionNavProps) {
   const toast = useToast();
   const { review } = useRequiredReview();
   const lastJumpedId = useRef<string | null>(null);
-  const questionIds = useMemo(() => questionsIn(raw).flatMap((question) => (question.id ? [question.id] : [])), [raw]);
-  const openIds = new Set(questionIds.filter((id) => !hasAnswer(review, id)));
+  const askedQuestions = useMemo(() => questionsIn(raw), [raw]);
+  const questionIds = askedQuestions.flatMap((question) => question.id ?? []);
+  const openIds = new Set(
+    askedQuestions.filter((question) => !hasAnswer(review, question)).flatMap((question) => question.id ?? []),
+  );
   const hasQuestions = questionIds.length > 0;
 
   const jump = (step: 1 | -1) => {
@@ -118,8 +121,8 @@ function StepButton({
   );
 }
 
-function hasAnswer(review: ReviewView | undefined, questionId: string): boolean {
-  const { draft, latest } = answersFor(review, questionId);
+function hasAnswer(review: ReviewView | undefined, question: DocQuestion): boolean {
+  const { draft, latest } = answersFor(review, question);
   return draft !== null || latest !== null;
 }
 

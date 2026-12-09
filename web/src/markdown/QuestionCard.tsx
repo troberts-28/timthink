@@ -119,7 +119,7 @@ export function InteractiveAnswer({
   review: ReviewContextValue;
   context: ReactNode;
 }) {
-  const { draft, latest } = answersFor(review.review, question.id);
+  const { draft, latest } = answersFor(review.review, question);
   const shown = draft ?? latest;
   const shownNote = shown?.note ?? "";
   const shownChoice = shown?.choice ?? null;
@@ -216,7 +216,7 @@ export function QuestionCard({ code, attributes, sourceProps, details, detailsRa
   const question = parseQuestionBlock(code, attributes);
   const review = useReviewContext();
   const [contextOpen, setContextOpen] = useContextOpen(review, detailsRange);
-  const answered = review && question.id ? answersFor(review.review, question.id).latest?.ack : null;
+  const answered = review && question.id ? answersFor(review.review, question).latest?.ack : null;
   const context = details ? (
     <QuestionContext open={contextOpen} onToggle={() => setContextOpen((value) => !value)}>
       {details}
