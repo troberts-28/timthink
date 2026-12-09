@@ -1,7 +1,11 @@
 import type { Root } from "hast";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useToast } from "../lib/toast";
 import { codeBlockHast } from "./codeBlockHast";
 import { hastToReact } from "./hastToReact";
+
+const COPIED_FEEDBACK_MS = 1500;
 
 interface CodeBlockProps {
   code: string;
@@ -36,7 +40,37 @@ export function CodeBlock({ code, lang, sourceProps, contentStart, contentEnd }:
   return (
     <div className="fence code-block shiki-tokens" {...sourceProps}>
       {lang ? <span className="code-block-lang">{lang}</span> : null}
+      <CopyCodeButton code={code} />
       {hastToReact(tree)}
     </div>
+  );
+}
+
+function CopyCodeButton({ code }: { code: string }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {
+      toast("Couldn't copy to the clipboard", "bad");
+    }
+  };
+  return (
+    <button
+      type="button"
+      className={`code-block-copy ${copied ? "is-copied" : ""}`}
+      onClick={() => void copy()}
+      aria-label={copied ? "Copied" : "Copy code"}
+      title={copied ? "Copied" : "Copy code"}
+    >
+      {copied ? <Check className="size-3.5 text-ok" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+    </button>
   );
 }

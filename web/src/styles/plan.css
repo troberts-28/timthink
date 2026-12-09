@@ -346,6 +346,52 @@
   color: var(--ink-32);
   text-transform: lowercase;
   pointer-events: none;
+  transition: opacity 150ms ease-in-out;
+}
+
+.plan-body .code-block-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button);
+  background: var(--bg-sunken);
+  box-shadow: 0 0 0 1px var(--line-soft);
+  color: var(--ink-64);
+  opacity: 0;
+  transition:
+    opacity 150ms ease-in-out,
+    background-color 150ms ease-in-out,
+    color 150ms ease-in-out;
+}
+
+.plan-body .code-block-copy:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.plan-body .code-block:hover .code-block-copy,
+.plan-body .code-block-copy:focus-visible,
+.plan-body .code-block-copy.is-copied {
+  opacity: 1;
+}
+
+.plan-body .code-block:hover .code-block-lang,
+.plan-body .code-block:has(.code-block-copy:focus-visible, .code-block-copy.is-copied) .code-block-lang {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .plan-body .code-block-copy {
+    opacity: 1;
+  }
+
+  .plan-body .code-block-lang {
+    right: 40px;
+  }
 }
 
 .shiki-tokens {
